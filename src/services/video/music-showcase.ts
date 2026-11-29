@@ -192,9 +192,9 @@ export async function musicShowcase(
           SHOWCASE_SPECTRUM;
         const left = (size - ((count - 1) * pitch + stroke)) / 2;
         ctx.fillStyle = "#fff";
-        ctx.globalAlpha = opacity.clock * 0.36;
+        ctx.globalAlpha = opacity.spectrum * 0.36;
         ctx.fillRect(left, baseline - 0.4, (count - 1) * pitch + stroke, 0.8);
-        ctx.globalAlpha = opacity.clock * SHOWCASE_SPECTRUM.opacity;
+        ctx.globalAlpha = opacity.spectrum * SHOWCASE_SPECTRUM.opacity;
         for (let i = 0; i < count; i++) {
           const h =
             minHeight +

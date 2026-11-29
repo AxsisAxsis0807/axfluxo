@@ -38,6 +38,18 @@ const outro = [
   [1.4, 1, 1, 1],
 ] as const;
 
+// Keep the approved first and last visible frames. This profile is owned by
+// the spectrum layer and can be calibrated without changing the clock.
+const spectrumIntro = [
+  [0, 0], [0.1, 0.02], [0.2, 0.15], [0.3, 0.33],
+  [0.5, 0.68], [0.7, 0.89], [1, 1],
+] as const;
+const spectrumOutro = [
+  [0, 0], [0.1, 0.01], [0.2, 0.11], [0.3, 0.27], [0.4, 0.46],
+  [0.5, 0.63], [0.6, 0.755], [0.7, 0.875], [0.8, 0.94],
+  [0.9, 0.985], [1, 1],
+] as const;
+
 // The original audio stems are unavailable. The observed tail envelope is
 // approximated by a linear gain ramp.
 export const SHORT_AUDIO_FADE_SECONDS = 2;
@@ -65,6 +77,7 @@ export function shortReferenceOpacity(seconds: number, duration: number, respons
     cover: interpolate(responsive ? responsiveIntro : intro, introTime, 1) * interpolate(outro, remaining, 1),
     title: interpolate(outro, remaining, 2),
     clock: interpolate(intro, introTime, 2) * interpolate(outro, remaining, 3),
+    spectrum: interpolate(spectrumIntro, introTime, 1) * interpolate(spectrumOutro, remaining, 1),
   };
 }
 

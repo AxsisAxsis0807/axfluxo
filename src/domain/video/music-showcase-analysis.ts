@@ -49,6 +49,9 @@ const exposureWeights = [0.11, 0.04, 0.04, 0.02, 0.015, 0.45, 0.31, 0.015];
 const exposureFloors = [0.025, 0.06, 0.02, 0.012, 0.012, 0.018, 0.016, 0.01];
 const rise = smoothing(38);
 const fall = smoothing(185);
+const exposureRise = smoothing(125);
+const exposureFall = smoothing(340);
+const exposurePost = smoothing(100);
 const smooth = (previous: number, value: number) =>
   previous + (value - previous) * (value > previous ? rise : fall);
 
@@ -103,6 +106,7 @@ export function showcaseAnalyzer(totalSamples: number) {
   let index = 0;
   let base = 0.08;
   let exposure = 0.5;
+  let smoothedLight = 0.5;
   let glow = 0;
 
   function energy(low: number, high: number) {
@@ -188,7 +192,8 @@ export function showcaseAnalyzer(totalSamples: number) {
     const light = clamp(
       0.5 + audible * (0.48 * relativeEnergy + 0.055 * transient),
     );
-    exposure = smooth(exposure, light);
+    smoothedLight += (light - smoothedLight) * (light > smoothedLight ? exposureRise : exposureFall);
+    exposure += (smoothedLight - exposure) * exposurePost;
     glow = smooth(
       glow,
       audible *

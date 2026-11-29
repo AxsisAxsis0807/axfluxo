@@ -90,17 +90,44 @@ describe("music showcase", () => {
     expect(tail.cover).toBeCloseTo(0.23);
     expect(tail.title).toBeCloseTo(0.265);
     expect(tail.clock).toBeCloseTo(0.63);
+    expect(tail.spectrum).toBeCloseTo(0.63);
     expect(shortReferenceOpacity(0, duration, true).title).toBe(1);
     expect(shortReferenceOpacity(duration, duration, true)).toEqual({
       cover: 0,
       title: 0,
       clock: 0,
+      spectrum: 0,
     });
     const change = (responsive: boolean) =>
       shortReferenceOpacity(1.9, duration, responsive).cover -
       shortReferenceOpacity(1.85, duration, responsive).cover;
     expect(change(true)).toBeLessThan(change(false) / 2);
   });
+});
+
+it("keeps slow cover exposure independent from fast bars and glow", () => {
+  const pulse = tone(500, 3);
+  pulse.fill(0, 0, rate);
+  pulse.fill(0, rate * 2);
+  const features = read(pulse);
+  const start = features.sample(0.75);
+  const early = features.sample(1.05);
+  const sustained = features.sample(1.25);
+  expect(Math.max(...early.bars)).toBeGreaterThan(70);
+  expect(early.glow).toBeGreaterThan(start.glow);
+  expect(Math.abs(early.exposure - start.exposure))
+    .toBeLessThan(Math.abs(sustained.exposure - start.exposure));
+  expect(Math.abs(features.sample(2.3).exposure - 1))
+    .toBeLessThan(Math.abs(features.sample(2).exposure - 1));
+});
+
+it.each([0.3, 37])("keeps the separate spectrum envelope bounded at %s seconds", (duration) => {
+  const spectrum = Array.from({ length: 241 }, (_, i) =>
+    shortReferenceOpacity(duration * i / 240, duration, true).spectrum,
+  );
+  expect([spectrum[0], spectrum[240]]).toEqual([0, 0]);
+  expect(Math.max(...spectrum)).toBe(1);
+  expect(spectrum.every((v) => v >= 0 && v <= 1)).toBe(true);
 });
 
 it("tracks an ascending sweep and retains a bounded transient rather than a persistent flash", () => {
