@@ -62,9 +62,17 @@ async function open(page: Page) {
       body: `<meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script>${bundle.replace(/<\/script/gi, "<\\/script")}</script>`,
     }),
   );
-  for (const font of ["Aleo.ttf", "ReferenceClock.ttf"]) {
+  for (const font of [
+    "Aleo.ttf",
+    "ReferenceClock.ttf",
+    "arimo-latin-400-normal.woff2",
+    "arimo-latin-700-normal.woff2",
+  ]) {
     await page.route("https://recovery.test/fonts/" + font, (route) =>
-      route.fulfill({ path: "public/fonts/" + font, contentType: "font/ttf" }),
+      route.fulfill({
+      path: "public/fonts/" + font,
+      contentType: font.endsWith(".woff2") ? "font/woff2" : "font/ttf",
+    }),
     );
   }
   await page.goto("https://recovery.test/fnf");
