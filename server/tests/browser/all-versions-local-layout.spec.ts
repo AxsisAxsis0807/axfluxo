@@ -398,11 +398,27 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
           job = deferredV4Showcase(cover,title,false)(source,0,1,"portrait","V4.mp4");
           return [job.width,job.height,job.audioFadeOutSeconds,job.requireTimedMp4];
         };
-        window.cancelV4 = async () => {
-          const controller = new AbortController();
-          const preparing = job.prepareVideo(controller.signal);
-          controller.abort(Error("cancelled for audit"));
-          await preparing;
+        window.startFontWaiters = () => {
+          const other = deferredV4Showcase(cover,title,false)(source,0,1,"portrait","other.mp4");
+          const controls = [new AbortController(),new AbortController(),new AbortController()];
+          const states = ["pending","pending","pending"];
+          [job,job,other].forEach((candidate,i) => {
+            void candidate.prepareVideo(controls[i].signal).then(
+              () => {states[i]="success";},
+              e => {states[i]=e.message;}
+            );
+          });
+          window.fontWaiterStates = () => [...states];
+          window.cancelFirstFontWaiters = () => {
+            controls[0].abort(Error("first cancelled"));
+            controls[1].abort(Error("second cancelled"));
+          };
+          window.retryAfterLastFontCancel = async () => {
+            controls[2].abort(Error("last cancelled"));
+            // No await or timer between last abort and retry.
+            await other.prepareVideo(new AbortController().signal);
+            return [...states];
+          };
         };
         window.startPcmAudit = async () => {
           const [fullMix] = await buildLocalJobs({mode:'all-versions',cover:cover.src,names:'Recovery',ranges:[],sources:[{...source,file:wav(2)}]});
@@ -566,7 +582,7 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
       requests.push(font[2]);
       if (stalled) {
         await stallGate;
-        return route.abort().catch(() => {});
+        return route.fulfill({path:resolve("public/fonts",font[1]),contentType:"font/woff2"}).catch(() => {});
       }
       return available
         ? route.fulfill({ path: resolve("public/fonts", font[1]), contentType: "font/woff2" })
@@ -586,24 +602,37 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
   stalled = true;
   const beforeStall = requests.length;
   try {
-    const cancellation = page.evaluate(() => (window as unknown as {cancelV4: () => Promise<void>}).cancelV4());
-    await expect(cancellation).rejects.toThrow(/cancelled for audit/);
-    await expect.poll(() => requests.length).toBeGreaterThan(beforeStall);
     const started = Date.now();
     await expect(prepare()).rejects.toThrow(/V4の描画素材または指定フォント/);
     expect(Date.now() - started).toBeLessThan(25_000);
-    // Recover while the old route handlers are still deliberately stalled.
+    expect(requests.slice(beforeStall).sort()).toEqual(["400","700"]);
+    // Three waiters share two font requests across two independent factories.
+    const beforeShared = requests.length;
+    await page.evaluate(() => (window as unknown as {startFontWaiters:()=>void}).startFontWaiters());
+    await expect.poll(() => requests.length).toBe(beforeShared+2);
+    const states = () => page.evaluate(() => (window as unknown as {fontWaiterStates:()=>string[]}).fontWaiterStates());
+    await page.evaluate(() => (window as unknown as {cancelFirstFontWaiters:()=>void}).cancelFirstFontWaiters());
+    await expect.poll(states).toEqual(["first cancelled","second cancelled","pending"]);
+    expect(requests.length).toBe(beforeShared+2);
+    // Cancel the last waiter and retry in the same JS turn, while old routes remain stalled.
     stalled = false;
     available = true;
     const beforeRetry = requests.length;
+    const cancelled = await page.evaluate(() => (window as unknown as {retryAfterLastFontCancel:()=>Promise<string[]>}).retryAfterLastFontCancel());
+    expect(cancelled).toEqual(["first cancelled","second cancelled","last cancelled"]);
+    expect(requests.slice(beforeRetry).sort()).toEqual(["400","700"]);
     const result = await prepare();
-    expect(requests.length).toBeGreaterThan(beforeRetry);
     expect(result.fonts).toEqual([["400","loaded"],["700","loaded"]]);
     expect(result.identical).toBe(true);
   } finally {
     stalled = false;
     releaseStall();
   }
+  // Old responses may arrive after the new fonts are registered. They must
+  // not add duplicate faces or invalidate the successful preparation.
+  const afterLateResponse = await prepare();
+  expect(afterLateResponse.fonts).toEqual([["400","loaded"],["700","loaded"]]);
+  expect(afterLateResponse.identical).toBe(true);
 
   const pcm = () => page.evaluate(() => (window as unknown as {
     pcmAuditState: () => {calls:number;real:boolean;entries:[string,string?][]};
