@@ -570,6 +570,7 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
   });
   let available = false;
   let stalled = false;
+  let stalledRoutes = 0, releasedRoutes = 0;
   let releaseStall!: () => void;
   const stallGate = new Promise<void>(resolve => { releaseStall = resolve; });
   const requests: string[] = [];
@@ -581,8 +582,16 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
     if (font) {
       requests.push(font[2]);
       if (stalled) {
+        stalledRoutes++;
         await stallGate;
-        return route.fulfill({path:resolve("public/fonts",font[1]),contentType:"font/woff2"}).catch(() => {});
+        try {
+          await route.fulfill({path:resolve("public/fonts",font[1]),contentType:"font/woff2"});
+        } catch {
+          // The browser may already have cancelled this old request.
+        } finally {
+          releasedRoutes++;
+        }
+        return;
       }
       return available
         ? route.fulfill({ path: resolve("public/fonts", font[1]), contentType: "font/woff2" })
@@ -630,6 +639,8 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
   }
   // Old responses may arrive after the new fonts are registered. They must
   // not add duplicate faces or invalidate the successful preparation.
+  expect(stalledRoutes).toBe(4);
+  await expect.poll(() => releasedRoutes).toBe(stalledRoutes);
   const afterLateResponse = await prepare();
   expect(afterLateResponse.fonts).toEqual([["400","loaded"],["700","loaded"]]);
   expect(afterLateResponse.identical).toBe(true);
