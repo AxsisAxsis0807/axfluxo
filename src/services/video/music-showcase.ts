@@ -34,49 +34,56 @@ const landscape = {
 const titleFont = '700 56px Arial, "Ax Noto", sans-serif';
 const clockFont = "400 30px Arial, sans-serif";
 
-/** Stop waiting for an unresponsive dependency without publishing late results. */
-function boundedPreparation<T>(work: Promise<T>, milliseconds: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(Error("V4の描画準備がタイムアウトしました。")), milliseconds);
-  });
-  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
-}
-
-/** A cancelled consumer releases its queue slot; other consumers may share preparation. */
+/** Detach cancelled waiters even when a native promise cannot be interrupted. */
 function waitForPreparation<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(signal.reason);
+    const cleanup = () => signal.removeEventListener("abort", abort);
+    const abort = () => { cleanup(); reject(signal.reason); };
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) abort();
-    void work.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+    void work.then(
+      value => { cleanup(); resolve(value); },
+      error => { cleanup(); reject(error); },
+    );
   });
 }
 
+let arimoLoaded = false;
 let arimo: Promise<void> | undefined;
-function loadArimo() {
+function loadArimo(signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (arimoLoaded) return Promise.resolve();
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-  arimo ??= boundedPreparation(Promise.all(
-    ["400", "700"].map((weight) =>
-      new FontFace(
-        "AxFluxo Arimo",
-        `url(${basePath}/fonts/arimo-latin-${weight}-normal.woff2)`,
-        {
-          weight,
-          unicodeRange:
-            "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
-        },
-      ).load(),
-    ),
-  ), 15_000)
-    .then((fonts) => {
+  if (!arimo) {
+    const control = new AbortController();
+    const timer = setTimeout(() => control.abort(Error("V4のフォント取得がタイムアウトしました。")), 15_000);
+    const work = Promise.all(["400", "700"].map(async weight => {
+      // Fetch bytes explicitly: aborting a FontFace URL load does not cancel its
+      // underlying browser request, and a retry can join that stalled request.
+      const url = `${basePath}/fonts/arimo-latin-${weight}-normal.woff2`;
+      const response = await fetch(url, { signal: control.signal, cache: "no-store" });
+      if (!response.ok) throw Error("指定フォントを取得できません。");
+      const bytes = await response.arrayBuffer();
+      control.signal.throwIfAborted();
+      const font = await new FontFace("AxFluxo Arimo", bytes, {
+        weight,
+        unicodeRange: "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
+      }).load();
+      control.signal.throwIfAborted();
+      return font;
+    }));
+    const attempt = waitForPreparation(work, control.signal).then(fonts => {
+      control.signal.throwIfAborted();
       for (const font of fonts) document.fonts.add(font);
-    })
-    .catch((error: unknown) => {
-      arimo = undefined;
-      throw error;
+      arimoLoaded = true;
+    }).finally(() => {
+      clearTimeout(timer);
+      control.abort();
+      if (arimo === attempt) arimo = undefined;
     });
-  return arimo;
+    arimo = attempt;
+  }
+  return waitForPreparation(arimo, signal);
 }
 
 function surface(width: number, height: number) {
@@ -191,14 +198,17 @@ export async function musicShowcase(
   title: string,
   needsLandscape: boolean,
   v4 = false,
+  signal: AbortSignal = new AbortController().signal,
 ) {
-  if (v4) await loadArimo();
+  signal.throwIfAborted();
+  if (v4) await loadArimo(signal);
   const selectedTitleFont = v4 ? '700 54px "AxFluxo Arimo", Arial, "Ax Noto", sans-serif' : titleFont;
   const selectedClockFont = v4 ? '400 29px "AxFluxo Arimo", Arial, sans-serif' : clockFont;
-  await document.fonts.load(selectedTitleFont, title);
+  await waitForPreparation(document.fonts.load(selectedTitleFont, title), signal);
   if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(title))
-    await document.fonts.load(v4 ? '700 54px "Ax Noto"' : '700 56px "Ax Noto"', title);
-  await document.fonts.load(selectedClockFont, "00:00");
+    await waitForPreparation(document.fonts.load(v4 ? '700 54px "Ax Noto"' : '700 56px "Ax Noto"', title), signal);
+  await waitForPreparation(document.fonts.load(selectedClockFont, "00:00"), signal);
+  signal.throwIfAborted();
   const titleLayer = surface(988, 104);
   lettering(titleLayer.ctx, selectedTitleFont, title, v4);
   const art = surface(size, size);
@@ -219,6 +229,7 @@ export async function musicShowcase(
   const background = needsLandscape
     ? await referenceArtwork(cover, landscape.width, landscape.height, false)
     : undefined;
+  signal.throwIfAborted();
   const getFeatures = showcaseFeatureProvider(v4);
 
   return function job(
@@ -379,10 +390,14 @@ export function deferredV4Showcase(
   let pending: ReturnType<typeof musicShowcase> | undefined;
   function prepare() {
     if (!pending) {
-      pending = boundedPreparation(musicShowcase(cover, title, needsLandscape, true), 30_000).catch((error: unknown) => {
-        pending = undefined;
-        throw Error("V4の描画素材または指定フォントを準備できません。接続を確認して再試行してください。", { cause: error });
-      });
+      const control = new AbortController();
+      const timer = setTimeout(() => control.abort(Error("V4の描画準備がタイムアウトしました。")), 30_000);
+      const attempt = waitForPreparation(musicShowcase(cover, title, needsLandscape, true, control.signal), control.signal)
+        .catch((error: unknown) => {
+          if (pending === attempt) pending = undefined;
+          throw Error("V4の描画素材または指定フォントを準備できません。接続を確認して再試行してください。", { cause: error });
+        }).finally(() => { clearTimeout(timer); control.abort(); });
+      pending = attempt;
     }
     return pending;
   }
