@@ -72,7 +72,7 @@ function loadArimo(signal: AbortSignal) {
       control.signal.throwIfAborted();
       return font;
     }));
-    const attempt = waitForPreparation(work, control.signal).then(fonts => {
+    const attempt: Promise<void> = waitForPreparation(work, control.signal).then(fonts => {
       control.signal.throwIfAborted();
       for (const font of fonts) document.fonts.add(font);
       arimoLoaded = true;
@@ -346,7 +346,11 @@ export async function musicShowcase(
 
     return showcaseJob(
       source, start, end, layout, filename, renderer(),
-      async (signal) => renderer(await getFeatures(source, start, end, signal)),
+      async (signal) => {
+        const features = await getFeatures(source, start, end, signal);
+        signal.throwIfAborted();
+        return renderer(features);
+      },
     );
   };
 }
@@ -387,19 +391,43 @@ export function deferredV4Showcase(
   title: string,
   needsLandscape: boolean,
 ) {
-  let pending: ReturnType<typeof musicShowcase> | undefined;
+  type Attempt = {
+    control: AbortController;
+    promise: ReturnType<typeof musicShowcase>;
+    users: number;
+    ready: boolean;
+  };
+  let pending: Attempt | undefined;
   function prepare() {
     if (!pending) {
       const control = new AbortController();
       const timer = setTimeout(() => control.abort(Error("V4の描画準備がタイムアウトしました。")), 30_000);
-      const attempt = waitForPreparation(musicShowcase(cover, title, needsLandscape, true, control.signal), control.signal)
-        .catch((error: unknown) => {
-          if (pending === attempt) pending = undefined;
-          throw Error("V4の描画素材または指定フォントを準備できません。接続を確認して再試行してください。", { cause: error });
-        }).finally(() => { clearTimeout(timer); control.abort(); });
+      const attempt: Attempt = {
+        control, users: 0, ready: false,
+        promise: waitForPreparation(musicShowcase(cover, title, needsLandscape, true, control.signal), control.signal)
+          .then(make => { attempt.ready = true; return make; })
+          .catch((error: unknown) => {
+            if (pending === attempt) pending = undefined;
+            throw Error("V4の描画素材または指定フォントを準備できません。接続を確認して再試行してください。", { cause: error });
+          }).finally(() => { clearTimeout(timer); control.abort(); }),
+      };
       pending = attempt;
     }
     return pending;
+  }
+  async function acquire(signal: AbortSignal) {
+    signal.throwIfAborted();
+    const attempt = prepare();
+    attempt.users++;
+    try {
+      return await waitForPreparation(attempt.promise, signal);
+    } finally {
+      attempt.users--;
+      if (!attempt.users && !attempt.ready && pending === attempt) {
+        pending = undefined;
+        attempt.control.abort(Error("V4の描画準備を中止しました。"));
+      }
+    }
   }
   return (
     source: Source, start: number, end: number,
@@ -409,7 +437,7 @@ export function deferredV4Showcase(
     () => { throw Error("V4の描画準備が完了していません。"); },
     async (signal) => {
       signal.throwIfAborted();
-      const make = await waitForPreparation(prepare(), signal);
+      const make = await acquire(signal);
       signal.throwIfAborted();
       const job = make(source, start, end, layout, filename);
       const draw = await job.prepareVideo!(signal);
