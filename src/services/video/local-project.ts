@@ -9,7 +9,7 @@ import {
 import { imageForEncode, type LocalEncodeJob } from "./local-encode";
 import { fnfFilenames, FNF_HEADING } from "../../domain/video/fnf-showcase";
 import { allVersionsShortJob, validShortRange, type AllVersionsShort } from "./all-versions-short";
-import { musicShowcase } from "./music-showcase";
+import { deferredV4Showcase, musicShowcase } from "./music-showcase";
 
 export type TimelineState = {
   boundarySettings?: import("./track-boundaries").BoundarySettings;
@@ -274,8 +274,16 @@ async function createLocalJobs(
   // Index 0 is the existing full mix, index 1 the short when selected.
   // Previously reserved jobs have no showcase recipe and keep their old renderer.
   const settings = project.musicShowcase;
-  const makeShowcase = settings && image
-    ? await musicShowcase(image, settings.title.trim(), settings.individual, settings.version === 2)
+  const needsShowcase = settings && (
+    project.short || settings.portraits?.length ||
+    (settings.individual && (!settings.individualSourceIds || settings.individualSourceIds.length))
+  );
+  // V4-specific assets are needed only when a V4 job actually runs, never
+  // while admitting or restoring the immutable batch (including its full mix).
+  const makeShowcase = settings && image && needsShowcase
+    ? settings.version === 2
+      ? deferredV4Showcase(image, settings.title.trim(), settings.individual)
+      : await musicShowcase(image, settings.title.trim(), settings.individual)
     : undefined;
   if (project.short && image) {
     const short = project.short;
