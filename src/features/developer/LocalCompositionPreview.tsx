@@ -15,7 +15,7 @@ export default function LocalCompositionPreview({
     // A detached element satisfies the drawing signature without decoding frames.
     unusedVideo = useRef<HTMLVideoElement | null>(null);
   const [index, setIndex] = useState(0),
-    [url, setUrl] = useState(""),
+    [source, setSource] = useState<{ job: LocalEncodeJob; index: number; url: string }>(),
     [message, setMessage] = useState("");
   const [prepared, setPrepared] = useState<{ job: LocalEncodeJob; draw: LocalEncodeJob["draw"] }>();
   const drawVideo = job.prepareVideo ? (prepared?.job === job ? prepared.draw : undefined) : job.draw;
@@ -34,11 +34,13 @@ export default function LocalCompositionPreview({
     return () => controller.abort();
   }, [job]);
   const selectedIndex = Math.min(index, job.pieces.length - 1);
+  const url = source?.job === job && source.index === selectedIndex ? source.url : "";
+  const activeUrl = drawVideo ? url : "";
   useEffect(() => {
     let live = true;
     void job.pieces[selectedIndex].url().then(
       (value) => {
-        if (live) setUrl(value);
+        if (live) setSource({ job, index: selectedIndex, url: value });
       },
       () => {
         if (live) setMessage("素材を開けません。");
@@ -107,17 +109,21 @@ export default function LocalCompositionPreview({
       media.removeEventListener("seeked", once);
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [job, selectedIndex, url, audioOnly, drawVideo]);
+  }, [job, selectedIndex, activeUrl, audioOnly, drawVideo]);
+  const mediaKey = `${selectedIndex}:${activeUrl}:${job.pieces[selectedIndex].start}:${job.pieces[selectedIndex].end}`;
+  // The effect owns both attaching and detaching the source. React may reuse
+  // the same node and URL on refresh; cleanup must never erase a declarative
+  // src that React considers unchanged. Only the current job's URL is used.
   useEffect(() => {
     const media = audioOnly ? audio.current : video.current;
+    if (!media || !activeUrl) return;
+    media.src = activeUrl;
     return () => {
-      if (!media) return;
       media.pause();
       media.removeAttribute("src");
       media.load();
     };
-  }, [url, selectedIndex, audioOnly, drawVideo]);
-  const mediaKey = `${selectedIndex}:${drawVideo ? url : ""}:${job.pieces[selectedIndex].start}:${job.pieces[selectedIndex].end}`;
+  }, [job, selectedIndex, audioOnly, activeUrl, mediaKey]);
   const onMetadata = (media: HTMLMediaElement) => {
     media.currentTime = job.pieces[selectedIndex].start;
   };
@@ -142,7 +148,6 @@ export default function LocalCompositionPreview({
         <audio
           key={mediaKey}
           ref={audio}
-          src={drawVideo ? (url || undefined) : undefined}
           controls
           preload="none"
           onLoadedMetadata={(e) => onMetadata(e.currentTarget)}
@@ -153,7 +158,6 @@ export default function LocalCompositionPreview({
         <video
           key={mediaKey}
           ref={video}
-          src={drawVideo ? (url || undefined) : undefined}
           controls
           playsInline
           preload="none"
