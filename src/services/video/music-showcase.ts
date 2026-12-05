@@ -48,12 +48,39 @@ function waitForPreparation<T>(work: Promise<T>, signal: AbortSignal): Promise<T
   });
 }
 
+type PreparationAttempt<T> = {
+  control: AbortController;
+  promise: Promise<T>;
+  users: number;
+  ready: boolean;
+};
+
+/** Release ownership synchronously on abort, before a same-turn retry joins. */
+function joinPreparation<T>(
+  attempt: PreparationAttempt<T>,
+  signal: AbortSignal,
+  onIdle: () => void,
+): Promise<T> {
+  signal.throwIfAborted();
+  attempt.users++;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    signal.removeEventListener("abort", release);
+    if (--attempt.users === 0 && !attempt.ready) onIdle();
+  };
+  signal.addEventListener("abort", release, { once: true });
+  return waitForPreparation(attempt.promise, signal).finally(release);
+}
+
 let arimoLoaded = false;
-let arimo: Promise<void> | undefined;
+let arimo: PreparationAttempt<void> | undefined;
 function loadArimo(signal: AbortSignal) {
   signal.throwIfAborted();
   if (arimoLoaded) return Promise.resolve();
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  if (arimo?.control.signal.aborted) arimo = undefined;
   if (!arimo) {
     const control = new AbortController();
     const timer = setTimeout(() => control.abort(Error("V4のフォント取得がタイムアウトしました。")), 15_000);
@@ -72,18 +99,27 @@ function loadArimo(signal: AbortSignal) {
       control.signal.throwIfAborted();
       return font;
     }));
-    const attempt: Promise<void> = waitForPreparation(work, control.signal).then(fonts => {
-      control.signal.throwIfAborted();
-      for (const font of fonts) document.fonts.add(font);
-      arimoLoaded = true;
-    }).finally(() => {
-      clearTimeout(timer);
-      control.abort();
-      if (arimo === attempt) arimo = undefined;
-    });
+    const attempt: PreparationAttempt<void> = {
+      control, users: 0, ready: false,
+      promise: waitForPreparation(work, control.signal).then(fonts => {
+        control.signal.throwIfAborted();
+        for (const font of fonts) document.fonts.add(font);
+        arimoLoaded = true;
+        attempt.ready = true;
+      }).finally(() => {
+        clearTimeout(timer);
+        if (arimo === attempt) arimo = undefined;
+        control.abort();
+      }),
+    };
     arimo = attempt;
   }
-  return waitForPreparation(arimo, signal);
+  const attempt = arimo;
+  return joinPreparation(attempt, signal, () => {
+    if (arimo !== attempt) return;
+    arimo = undefined;
+    attempt.control.abort(Error("V4のフォント取得を中止しました。"));
+  });
 }
 
 function surface(width: number, height: number) {
@@ -391,14 +427,10 @@ export function deferredV4Showcase(
   title: string,
   needsLandscape: boolean,
 ) {
-  type Attempt = {
-    control: AbortController;
-    promise: ReturnType<typeof musicShowcase>;
-    users: number;
-    ready: boolean;
-  };
+  type Attempt = PreparationAttempt<Awaited<ReturnType<typeof musicShowcase>>>;
   let pending: Attempt | undefined;
   function prepare() {
+    if (pending?.control.signal.aborted && !pending.ready) pending = undefined;
     if (!pending) {
       const control = new AbortController();
       const timer = setTimeout(() => control.abort(Error("V4の描画準備がタイムアウトしました。")), 30_000);
@@ -418,16 +450,11 @@ export function deferredV4Showcase(
   async function acquire(signal: AbortSignal) {
     signal.throwIfAborted();
     const attempt = prepare();
-    attempt.users++;
-    try {
-      return await waitForPreparation(attempt.promise, signal);
-    } finally {
-      attempt.users--;
-      if (!attempt.users && !attempt.ready && pending === attempt) {
-        pending = undefined;
-        attempt.control.abort(Error("V4の描画準備を中止しました。"));
-      }
-    }
+    return joinPreparation(attempt, signal, () => {
+      if (pending !== attempt) return;
+      pending = undefined;
+      attempt.control.abort(Error("V4の描画準備を中止しました。"));
+    });
   }
   return (
     source: Source, start: number, end: number,
