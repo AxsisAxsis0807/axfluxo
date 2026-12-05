@@ -317,7 +317,7 @@ export default function LocalVideoTool({
       coverId,
       names: fnf ? names : exportNames(songTitle, names),
       ...(hasShowcase ? { musicShowcase: {
-        version: 1, title: songTitle, individual,
+        version: 2, title: songTitle, individual,
         portraits, individualSourceIds,
       } } : {}),
       ranges,

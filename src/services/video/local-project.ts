@@ -90,7 +90,7 @@ export type LocalProjectData = {
   coverId: string;
   short?: AllVersionsShort;
   musicShowcase?: {
-    version: 1;
+    version: 1 | 2;
     title: string;
     individual: boolean;
     /** Legacy recipes use project.short and omit these optional fields. */
@@ -275,7 +275,7 @@ async function createLocalJobs(
   // Previously reserved jobs have no showcase recipe and keep their old renderer.
   const settings = project.musicShowcase;
   const makeShowcase = settings && image
-    ? await musicShowcase(image, settings.title.trim(), settings.individual)
+    ? await musicShowcase(image, settings.title.trim(), settings.individual, settings.version === 2)
     : undefined;
   if (project.short && image) {
     const short = project.short;
@@ -341,7 +341,7 @@ export function localProjectIssue(project: LocalProjectData): string {
       if (labels.length !== count || labels.some((label) => !label.trim()))
         return `Version名は${count}行必要です。1つの素材に複数の名前を付ける場合は、Version境界を設定してください。`;
       if (project.layout === "provisional-v1" && !project.cover) return "カバー画像を選択してください。";
-      if (project.musicShowcase && (project.musicShowcase.version !== 1 || !project.cover ||
+      if (project.musicShowcase && ((project.musicShowcase.version !== 1 && project.musicShowcase.version !== 2) || !project.cover ||
         !project.musicShowcase.title.trim()))
         return "曲紹介動画の曲名とカバー画像を指定してください。";
       const settings = project.musicShowcase;

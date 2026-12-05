@@ -9,6 +9,7 @@ import {
   type ShowcaseFeatures,
 } from "../../domain/video/music-showcase-analysis";
 import { referenceArtwork } from "./all-versions-canvas";
+import { V4, v4Opacity } from "../../domain/video/music-showcase-v4";
 import type { LocalEncodeJob } from "./local-encode";
 import type { Source } from "./local-project";
 import { showcaseFeatureProvider } from "./music-showcase-features";
@@ -42,13 +43,21 @@ function surface(width: number, height: number) {
   return { canvas, ctx };
 }
 
-function lettering(ctx: CanvasRenderingContext2D, font: string, text: string) {
+function lettering(ctx: CanvasRenderingContext2D, font: string, text: string, v4 = false, clock = false) {
   ctx.font = font;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "white";
   ctx.shadowColor = "rgba(0,0,0,.72)";
   ctx.shadowBlur = 4;
+  if (v4) {
+    ctx.shadowColor = "rgba(0,0,0,.46)";
+    ctx.shadowBlur = 2.4;
+    ctx.strokeStyle = clock ? "rgba(0,0,0,.50)" : "rgba(0,0,0,.65)";
+    ctx.lineWidth = clock ? 2 : 4;
+    ctx.lineJoin = "round";
+    ctx.strokeText(text, ctx.canvas.width / 2, ctx.canvas.height / 2, ctx.canvas.width - 16);
+  }
   ctx.fillText(
     text,
     ctx.canvas.width / 2,
@@ -99,17 +108,53 @@ function highlights(artwork: HTMLCanvasElement) {
   return canvas;
 }
 
+// V4 uses a source-colored halo, precomputed once. Blur at 1/5 scale
+// (sigma 4 corresponds to 20 output pixels); no per-frame readback.
+function v4Highlights(artwork: HTMLCanvasElement) {
+  const edge = 216;
+  const { canvas, ctx } = surface(edge, edge);
+  ctx.drawImage(artwork, 0, 0, edge, edge);
+  const data = ctx.getImageData(0, 0, edge, edge);
+  const a = new Float32Array(edge * edge * 3), b = new Float32Array(a.length);
+  const radius = 12;
+  const weights = Float64Array.from({length: radius*2+1},(_,i)=>Math.exp(-((i-radius)**2)/32));
+  const sum = weights.reduce((x,y)=>x+y,0);
+  const bound = (x:number)=>Math.max(0,Math.min(edge-1,x));
+  for(let p=0;p<edge*edge;p++){
+    const i=p*4;
+    const y=(data.data[i]*0.2126+data.data[i+1]*0.7152+data.data[i+2]*0.0722)/255;
+    const mask=Math.max(0,(y-0.55)/0.45)**2*data.data[i+3]/255;
+    for(let c=0;c<3;c++)a[p*3+c]=data.data[i+c]*mask;
+  }
+  for(let y=0;y<edge;y++)for(let x=0;x<edge;x++)for(let d=-radius;d<=radius;d++)
+    for(let c=0;c<3;c++)b[(y*edge+x)*3+c]+=a[(y*edge+bound(x+d))*3+c]*weights[d+radius]/sum;
+  for(let y=0;y<edge;y++)for(let x=0;x<edge;x++){
+    const p=y*edge+x;
+    for(let c=0;c<3;c++){
+      let v=0;
+      for(let d=-radius;d<=radius;d++)v+=b[(bound(y+d)*edge+x)*3+c]*weights[d+radius]/sum;
+      data.data[p*4+c]=v;
+    }
+    data.data[p*4+3]=255;
+  }
+  ctx.putImageData(data,0,0);
+  return canvas;
+}
+
 export async function musicShowcase(
   cover: HTMLImageElement,
   title: string,
   needsLandscape: boolean,
+  v4 = false,
 ) {
-  await document.fonts.load(titleFont, title);
+  const selectedTitleFont = v4 ? '700 54px Arimo, Arial, "Ax Noto", sans-serif' : titleFont;
+  const selectedClockFont = v4 ? "400 29px Arimo, Arial, sans-serif" : clockFont;
+  await document.fonts.load(selectedTitleFont, title);
   if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(title))
-    await document.fonts.load('700 56px "Ax Noto"', title);
-  await document.fonts.load(clockFont, "00:00");
+    await document.fonts.load(v4 ? '700 54px "Ax Noto"' : '700 56px "Ax Noto"', title);
+  await document.fonts.load(selectedClockFont, "00:00");
   const titleLayer = surface(988, 104);
-  lettering(titleLayer.ctx, titleFont, title);
+  lettering(titleLayer.ctx, selectedTitleFont, title, v4);
   const art = surface(size, size);
   const side = Math.min(cover.naturalWidth, cover.naturalHeight);
   art.ctx.imageSmoothingQuality = "high";
@@ -124,11 +169,11 @@ export async function musicShowcase(
     size,
     size,
   );
-  const bloom = highlights(art.canvas);
+  const bloom = v4 ? v4Highlights(art.canvas) : highlights(art.canvas);
   const background = needsLandscape
     ? await referenceArtwork(cover, landscape.width, landscape.height, false)
     : undefined;
-  const getFeatures = showcaseFeatureProvider();
+  const getFeatures = showcaseFeatureProvider(v4);
 
   return function job(
     source: Source,
@@ -147,28 +192,39 @@ export async function musicShowcase(
       let lastSecond = -1;
       return (ctx, _media, seconds) => {
         const elapsed = Math.max(0, Math.min(seconds, duration));
-        const opacity = shortReferenceOpacity(elapsed, duration, true);
+        const opacity = v4 ? v4Opacity(elapsed, duration) : shortReferenceOpacity(elapsed, duration, true);
         const response = features?.sample(elapsed);
         const reaction = shortReferenceCoverReaction(elapsed, duration);
-        const exposure = 1 + ((response?.exposure ?? 1) - 1) * reaction;
+        const exposure = v4 ? response?.exposure ?? V4.darkness : 1 + ((response?.exposure ?? 1) - 1) * reaction;
         ctx.save();
         ctx.fillStyle = "#000";
         if (fixed) ctx.drawImage(fixed, 0, 0);
         else ctx.fillRect(0, 0, width, height);
         ctx.translate(x, y);
         ctx.save();
-        if (fixed) {
+        if (fixed || v4) {
           ctx.beginPath();
           ctx.roundRect(
             0,
             0,
             size,
             size,
-            size * ALL_VERSIONS_COVER_RADIUS_RATIO,
+            v4 ? 11 : size * ALL_VERSIONS_COVER_RADIUS_RATIO,
           );
           ctx.clip();
         }
         ctx.fillRect(0, 0, size, size);
+        if (v4) {
+          ctx.globalAlpha = Math.min(1, opacity.cover * exposure);
+          ctx.drawImage(art.canvas, 0, 0);
+          ctx.globalCompositeOperation = "lighter";
+          if (opacity.cover * exposure > 1) {
+            ctx.globalAlpha = opacity.cover * exposure - 1;
+            ctx.drawImage(art.canvas, 0, 0);
+          }
+          ctx.globalAlpha = opacity.cover * (V4.glowBase + V4.glowDelta * (response?.glow ?? 0));
+          ctx.drawImage(bloom, 0, 0, size, size);
+        } else {
         ctx.globalAlpha = opacity.cover;
         ctx.drawImage(art.canvas, 0, 0);
         if (exposure < 1) {
@@ -186,20 +242,23 @@ export async function musicShowcase(
           ctx.globalAlpha = intensity;
           ctx.drawImage(bloom, 0, 0, size, size);
         }
+        }
         ctx.restore();
 
-        const { count, pitch, stroke, baseline, minHeight, maxHeight } =
-          SHOWCASE_SPECTRUM;
+        const profile = v4 ? V4 : SHOWCASE_SPECTRUM;
+        const { count, pitch, stroke, baseline, minHeight, maxHeight } = profile;
         const left = (size - ((count - 1) * pitch + stroke)) / 2;
         ctx.fillStyle = "#fff";
-        ctx.globalAlpha = opacity.spectrum * 0.36;
-        ctx.fillRect(left, baseline - 0.4, (count - 1) * pitch + stroke, 0.8);
-        ctx.globalAlpha = opacity.spectrum * SHOWCASE_SPECTRUM.opacity;
+        if (!v4) {
+          ctx.globalAlpha = opacity.spectrum * 0.36;
+          ctx.fillRect(left, baseline - 0.4, (count - 1) * pitch + stroke, 0.8);
+        }
+        ctx.globalAlpha = opacity.spectrum * profile.opacity;
         for (let i = 0; i < count; i++) {
           const h =
             minHeight +
             (maxHeight - minHeight) * ((response?.bars[i] ?? 0) / 255);
-          ctx.fillRect(left + i * pitch, baseline - h / 2, stroke, h);
+          ctx.fillRect(left + i * pitch, baseline - (v4 ? h : h / 2), stroke, h);
         }
         ctx.globalAlpha = opacity.title;
         ctx.drawImage(
@@ -212,8 +271,9 @@ export async function musicShowcase(
           clock.ctx.clearRect(0, 0, clock.canvas.width, clock.canvas.height);
           lettering(
             clock.ctx,
-            clockFont,
+            selectedClockFont,
             `${String(Math.floor(whole / 60)).padStart(2, "0")}:${String(whole % 60).padStart(2, "0")}`,
+            v4, true,
           );
           lastSecond = whole;
         }
