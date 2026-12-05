@@ -348,12 +348,13 @@ test("V4 loads both bundled Arimo weights from the Pages base path", async ({ pa
 });
 
 test("deferred V4 preparation fails closed and retries the same job after Arimo is restored", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(150_000);
   const { outputFiles: [bundle] } = await build({
     stdin: {
       resolveDir: resolve("."),
       contents: `
         import { deferredV4Showcase, musicShowcase } from './src/services/video/music-showcase';
+        import { ExportQueue } from './src/services/video/export-queue';
         let job, source, cover;
         const title = "BROS SUCH A DIGGER FUNK";
         window.reserveV4 = async () => {
@@ -386,6 +387,55 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
           const preparing = job.prepareVideo(controller.signal);
           controller.abort(Error("cancelled for audit"));
           await preparing;
+        };
+        window.startPcmAudit = () => {
+          const original = OfflineAudioContext.prototype.startRendering;
+          let release, calls = 0;
+          const gate = new Promise(resolve => { release = resolve; });
+          OfflineAudioContext.prototype.startRendering = function() {
+            calls++;
+            return gate.then(() => original.call(this));
+          };
+          const factory = deferredV4Showcase(cover,title,false);
+          const stalledJob = factory(source,0,1,"portrait","stalled.mp4");
+          const following = {...stalledJob, filename:"following.mp4", prepareVideo:undefined};
+          const queue = new ExportQueue(async (job,signal) => {
+            if (job.prepareVideo) await job.prepareVideo(signal);
+            signal.throwIfAborted();
+            return {filename:job.filename,blob:new Blob(["audit"])};
+          });
+          const ids = queue.enqueue([stalledJob,following],false);
+          window.pcmAuditState = () => ({
+            calls, entries:queue.getSnapshot().entries.map(e=>[e.state,e.error]),
+          });
+          window.cancelPcmAudit = () => queue.cancel(ids[0]);
+          window.releasePcmAudit = () => {
+            OfflineAudioContext.prototype.startRendering = original;
+            release();
+          };
+        };
+        window.startLateCanvasAudit = () => {
+          const originalLoad = document.fonts.load;
+          const originalContext = HTMLCanvasElement.prototype.getContext;
+          let release, calls = 0, contexts = 0;
+          const gate = new Promise(resolve => { release = resolve; });
+          document.fonts.load = function(...args) {
+            calls++;
+            return gate.then(()=>originalLoad.apply(this,args));
+          };
+          HTMLCanvasElement.prototype.getContext = function(...args) {
+            contexts++;
+            return originalContext.apply(this,args);
+          };
+          const fresh = deferredV4Showcase(cover,title,false)(source,0,1,"portrait","late.mp4");
+          let failure = "";
+          void fresh.prepareVideo(new AbortController().signal).catch(e=>{failure=e.message;});
+          window.lateCanvasState = () => ({calls,contexts,failure});
+          window.releaseLateCanvas = () => {
+            document.fonts.load=originalLoad;
+            release();
+          };
+          window.restoreCanvasAudit = () => { HTMLCanvasElement.prototype.getContext=originalContext; };
         };
         window.prepareV4 = async () => {
           const signal = new AbortController().signal;
@@ -423,7 +473,7 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
       requests.push(font[2]);
       if (stalled) {
         await stallGate;
-        return route.abort();
+        return route.abort().catch(() => {});
       }
       return available
         ? route.fulfill({ path: resolve("public/fonts", font[1]), contentType: "font/woff2" })
@@ -449,12 +499,53 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
     const started = Date.now();
     await expect(prepare()).rejects.toThrow(/V4の描画素材または指定フォント/);
     expect(Date.now() - started).toBeLessThan(25_000);
+    // Recover while the old route handlers are still deliberately stalled.
+    stalled = false;
+    available = true;
+    const beforeRetry = requests.length;
+    const result = await prepare();
+    expect(requests.length).toBeGreaterThan(beforeRetry);
+    expect(result.fonts).toEqual([["400","loaded"],["700","loaded"]]);
+    expect(result.identical).toBe(true);
   } finally {
     stalled = false;
     releaseStall();
   }
-  available = true;
-  const result = await prepare();
-  expect(result.fonts).toEqual([["400","loaded"],["700","loaded"]]);
-  expect(result.identical).toBe(true);
+
+  const pcm = () => page.evaluate(() => (window as unknown as {
+    pcmAuditState: () => {calls:number;entries:[string,string?][]};
+  }).pcmAuditState());
+  const startPcm = () => page.evaluate(() => (window as unknown as {startPcmAudit:()=>void}).startPcmAudit());
+  const releasePcm = () => page.evaluate(() => (window as unknown as {releasePcmAudit:()=>void}).releasePcmAudit());
+  await startPcm();
+  try {
+    await expect.poll(async () => (await pcm()).calls).toBeGreaterThan(0);
+    await page.evaluate(() => (window as unknown as {cancelPcmAudit:()=>void}).cancelPcmAudit());
+    await expect.poll(async () => (await pcm()).entries.map(e=>e[0])).toEqual(["cancelled","completed"]);
+  } finally { await releasePcm(); }
+
+  await startPcm();
+  try {
+    await expect.poll(async () => (await pcm()).calls).toBeGreaterThan(0);
+    await expect.poll(async () => (await pcm()).entries.map(e=>e[0]), {timeout:40_000}).toEqual(["failed","completed"]);
+    expect((await pcm()).entries[0][1]).toContain("PCM解析がタイムアウト");
+  } finally { await releasePcm(); }
+
+  const canvas = () => page.evaluate(() => (window as unknown as {
+    lateCanvasState: () => {calls:number;contexts:number;failure:string};
+  }).lateCanvasState());
+  await page.evaluate(() => (window as unknown as {startLateCanvasAudit:()=>void}).startLateCanvasAudit());
+  try {
+    await expect.poll(async () => (await canvas()).calls).toBeGreaterThan(0);
+    await expect.poll(async () => (await canvas()).failure,{timeout:40_000}).toContain("V4の描画素材または指定フォント");
+    const before = (await canvas()).contexts;
+    await page.evaluate(() => (window as unknown as {releaseLateCanvas:()=>void}).releaseLateCanvas());
+    await page.waitForTimeout(500);
+    expect((await canvas()).contexts).toBe(before);
+  } finally {
+    await page.evaluate(() => {
+      const w = window as unknown as {releaseLateCanvas:()=>void;restoreCanvasAudit:()=>void};
+      w.releaseLateCanvas(); w.restoreCanvasAudit();
+    });
+  }
 });
