@@ -12,6 +12,12 @@ import type { Source } from "./local-project";
 import { v4Analyzer } from "../../domain/video/music-showcase-v4";
 import { audioFadeGain } from "./local-encode";
 
+// The native decoder/resampler may outlive an aborted JavaScript waiter.
+// Bound actual outstanding analysis tasks across previews, jobs and factories,
+// including abandoned tasks. A stuck task releases its slot only when it settles.
+const maxOutstandingAnalyses = 2;
+let outstandingAnalyses = 0;
+
 export function showcaseFeatureProvider(v4 = false) {
   // Only identical ranges of the same immutable File may reuse the analysis.
   // One cached range per build bounds retained feature memory.
@@ -27,6 +33,8 @@ export function showcaseFeatureProvider(v4 = false) {
     const key = JSON.stringify([start, end, source.duration]);
     if (cached?.file === source.file && cached.key === key)
       return cached.features;
+    if (outstandingAnalyses >= maxOutstandingAnalyses)
+      throw Error("曲紹介の音声処理がまだ終了していません。時間をおいて再試行し、改善しない場合は保存済みのキューを再読み込みしてください。");
     cached = undefined;
     const samples = Math.round((end - start) * localAudioRate);
     const analyzer = v4 ? v4Analyzer(samples) : showcaseAnalyzer(samples);
@@ -121,11 +129,17 @@ export function showcaseFeatureProvider(v4 = false) {
     try {
       // OfflineAudioContext promises have no cancellation API. Dispose the
       // media input, reject the waiter promptly, and fence any late result.
+      outstandingAnalyses++;
+      const task = run();
       return await new Promise<ShowcaseFeatures>((resolve, reject) => {
-        const abort = () => reject(signal.reason);
+        const cleanup = () => signal.removeEventListener("abort", abort);
+        const abort = () => { cleanup(); reject(signal.reason); };
         signal.addEventListener("abort", abort, { once: true });
         if (signal.aborted) abort();
-        void run().then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+        void task.then(
+          value => { outstandingAnalyses--; cleanup(); resolve(value); },
+          error => { outstandingAnalyses--; cleanup(); reject(error); },
+        );
       });
     } finally {
       clearTimeout(timer);
