@@ -314,25 +314,73 @@ export async function musicShowcase(
       };
     }
 
-    return {
-      filename,
-      width,
-      height,
-      timestamped: true,
-      requireTimedMp4: true,
-      audioFadeOutSeconds: Math.min(duration, SHORT_AUDIO_FADE_SECONDS),
-      pieces: [
-        {
-          file: source.file,
-          url: async () => source.url,
-          start,
-          end,
-          sourceDuration: source.duration,
-        },
-      ],
-      draw: renderer(),
-      prepareVideo: async (signal) =>
-        renderer(await getFeatures(source, start, end, signal)),
-    };
+    return showcaseJob(
+      source, start, end, layout, filename, renderer(),
+      async (signal) => renderer(await getFeatures(source, start, end, signal)),
+    );
   };
+}
+
+/** Keep job metadata identical for immediate and deferred render preparation. */
+function showcaseJob(
+  source: Source,
+  start: number,
+  end: number,
+  layout: "portrait" | "landscape",
+  filename: string,
+  draw: LocalEncodeJob["draw"],
+  prepareVideo: NonNullable<LocalEncodeJob["prepareVideo"]>,
+): LocalEncodeJob {
+  const { width, height } = layout === "portrait" ? portrait : landscape;
+  return {
+    filename, width, height,
+    timestamped: true,
+    requireTimedMp4: true,
+    audioFadeOutSeconds: Math.min(end - start, SHORT_AUDIO_FADE_SECONDS),
+    pieces: [{
+      file: source.file,
+      url: async () => source.url,
+      start, end,
+      sourceDuration: source.duration,
+    }],
+    draw,
+    prepareVideo,
+  };
+}
+
+/** Reconstruct V4 recipes without requesting fonts or allocating its layers.
+ * Only the selected preview/export needs those resources. A rejected preparation
+ * is not cached, so the same durable job can be retried after connectivity returns.
+ */
+export function deferredV4Showcase(
+  cover: HTMLImageElement,
+  title: string,
+  needsLandscape: boolean,
+) {
+  let pending: ReturnType<typeof musicShowcase> | undefined;
+  function prepare() {
+    if (!pending) {
+      pending = musicShowcase(cover, title, needsLandscape, true).catch((error: unknown) => {
+        pending = undefined;
+        throw Error("V4の描画素材または指定フォントを準備できません。接続を確認して再試行してください。", { cause: error });
+      });
+    }
+    return pending;
+  }
+  return (
+    source: Source, start: number, end: number,
+    layout: "portrait" | "landscape", filename: string,
+  ): LocalEncodeJob => showcaseJob(
+    source, start, end, layout, filename,
+    () => { throw Error("V4の描画準備が完了していません。"); },
+    async (signal) => {
+      signal.throwIfAborted();
+      const make = await prepare();
+      signal.throwIfAborted();
+      const job = make(source, start, end, layout, filename);
+      const draw = await job.prepareVideo!(signal);
+      signal.throwIfAborted();
+      return draw;
+    },
+  );
 }
