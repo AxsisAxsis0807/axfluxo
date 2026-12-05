@@ -346,3 +346,88 @@ test("V4 loads both bundled Arimo weights from the Pages base path", async ({ pa
   expect(fonts).toEqual([["400", "loaded"], ["700", "loaded"]]);
   expect(requests.sort()).toEqual(["400", "700"]);
 });
+
+test("deferred V4 preparation fails closed and retries the same job after Arimo is restored", async ({ page }) => {
+  const { outputFiles: [bundle] } = await build({
+    stdin: {
+      resolveDir: resolve("."),
+      contents: `
+        import { deferredV4Showcase, musicShowcase } from './src/services/video/music-showcase';
+        let job, source, cover;
+        const title = "BROS SUCH A DIGGER FUNK";
+        window.reserveV4 = async () => {
+          const art = document.createElement("canvas");
+          art.width = art.height = 32;
+          const ctx = art.getContext("2d");
+          ctx.fillStyle = "#c08040";
+          ctx.fillRect(0,0,32,32);
+          cover = new Image();
+          cover.src = art.toDataURL();
+          await cover.decode();
+          const rate = 48000, count = rate;
+          const bytes = new ArrayBuffer(44 + count * 2);
+          const h = new DataView(bytes);
+          const ascii = (offset, value) => {
+            for (let i=0;i<value.length;i++) h.setUint8(offset+i,value.charCodeAt(i));
+          };
+          ascii(0,"RIFF"); h.setUint32(4,count*2+36,true); ascii(8,"WAVE");
+          ascii(12,"fmt "); h.setUint32(16,16,true); h.setUint16(20,1,true);
+          h.setUint16(22,1,true); h.setUint32(24,rate,true);
+          h.setUint32(28,rate*2,true); h.setUint16(32,2,true); h.setUint16(34,16,true);
+          ascii(36,"data"); h.setUint32(40,count*2,true);
+          for(let i=0;i<count;i++) h.setInt16(44+i*2,20000*Math.sin(i*2*Math.PI*660/rate),true);
+          source = {id:"one",file:new File([bytes],"fixture.wav",{type:"audio/wav"}),url:"unused",start:0,end:1,duration:1,markers:""};
+          job = deferredV4Showcase(cover,title,false)(source,0,1,"portrait","V4.mp4");
+          return [job.width,job.height,job.audioFadeOutSeconds,job.requireTimedMp4];
+        };
+        window.prepareV4 = async () => {
+          const signal = new AbortController().signal;
+          const draw = await job.prepareVideo(signal);
+          const eager = (await musicShowcase(cover,title,false,true))(source,0,1,"portrait","V4.mp4");
+          const expected = await eager.prepareVideo(signal);
+          const canvas = document.createElement("canvas");
+          canvas.width=job.width;canvas.height=job.height;
+          const ctx=canvas.getContext("2d");
+          const media=document.createElement("video");
+          draw(ctx,media,0.25);
+          const before=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+          expected(ctx,media,0.25);
+          const after=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+          return {
+            identical: before.every((value,i)=>value===after[i]),
+            fonts: Array.from(document.fonts).filter(f=>f.family.replaceAll('"','')==="AxFluxo Arimo").map(f=>[f.weight,f.status]).sort(),
+          };
+        };
+      `,
+    },
+    bundle: true,
+    write: false,
+    define: { "process.env.NEXT_PUBLIC_BASE_PATH": '"/axfluxo"' },
+  });
+  let available = false;
+  const requests: string[] = [];
+  await page.route("https://deferred-fonts.test/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    const font = /^\/axfluxo\/fonts\/(arimo-latin-(400|700)-normal\.woff2)$/.exec(path);
+    if (font) {
+      requests.push(font[2]);
+      return available
+        ? route.fulfill({ path: resolve("public/fonts", font[1]), contentType: "font/woff2" })
+        : route.abort();
+    }
+    return path === "/axfluxo/"
+      ? route.fulfill({ contentType: "text/html", body: "<!doctype html><body></body>" })
+      : route.abort();
+  });
+  await page.goto("https://deferred-fonts.test/axfluxo/");
+  await page.addScriptTag({ content: bundle.text });
+  expect(await page.evaluate(() => (window as unknown as {reserveV4: () => Promise<unknown[]>}).reserveV4())).toEqual([1080,1920,1,true]);
+  expect(requests).toHaveLength(0);
+  const prepare = () => page.evaluate(() => (window as unknown as {prepareV4: () => Promise<{identical: boolean; fonts: string[][]}>}).prepareV4());
+  await expect(prepare()).rejects.toThrow(/V4の描画素材または指定フォント/);
+  expect(requests.length).toBeGreaterThan(0);
+  available = true;
+  const result = await prepare();
+  expect(result.fonts).toEqual([["400","loaded"],["700","loaded"]]);
+  expect(result.identical).toBe(true);
+});
