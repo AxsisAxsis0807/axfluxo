@@ -644,6 +644,11 @@ test("one All Versions reservation keeps the full mix, short, and each version i
   // Reload can wait for the previous document's 20-second IndexedDB lease.
   test.setTimeout(75_000);
   await open(page);
+  let arimoRequests = 0;
+  await page.route("**/fonts/arimo-*.woff2", route => {
+    arimoRequests++;
+    return route.abort();
+  });
   await page.goto("https://recovery.test/all");
   const pick = page.getByLabel("端末の素材", { exact: true });
   const buffer = await readFile(mp3);
@@ -699,4 +704,48 @@ test("one All Versions reservation keeps the full mix, short, and each version i
   await page.reload();
   await expect.poll(async () => (await inspect()).length, { timeout: 30_000 }).toBe(6);
   expect(await inspect()).toEqual(reserved);
+  expect(arimoRequests).toBe(0);
+});
+
+test("Arimo outage does not block a full-mix-only reservation or a completed FNF recovery", async ({ page }) => {
+  test.setTimeout(100_000);
+  await open(page);
+  await page.getByLabel("端末の素材", { exact: true }).setInputFiles(source);
+  await page.evaluate(() => (window as unknown as { seedLegacyData: (finished: boolean) => Promise<void> }).seedLegacyData(true));
+  let arimoRequests = 0;
+  await page.route("**/fonts/arimo-*.woff2", route => {
+    arimoRequests++;
+    return route.abort();
+  });
+  await page.goto("https://recovery.test/all");
+  const inspect = () => page.evaluate(() =>
+    (window as unknown as { localExportQueue: {
+      getSnapshot: () => { entries: { id: string; filename: string; state: string; result?: { blob: Blob } }[] };
+    } }).localExportQueue.getSnapshot().entries.map(e => ({
+      id: e.id, filename: e.filename, state: e.state, bytes: e.result?.blob.size,
+    })));
+  await expect.poll(async () => (await inspect()).find(e => e.id === "legacy-output")?.state, { timeout: 35_000 }).toBe("completed");
+  await page.evaluate(() => (window as unknown as { localExportQueue: { pause: () => void } }).localExportQueue.pause());
+  await page.getByLabel("端末の素材", { exact: true }).setInputFiles(mp3);
+  await page.getByLabel("曲名", { exact: true }).fill("Mix");
+  await page.getByLabel("バージョン名（改行区切り）").fill("(Normal)");
+  await page.getByLabel("カバー画像").setInputFiles({
+    name: "cover.png", mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/Yp8AAAAASUVORK5CYII=", "base64"),
+  });
+  await page.getByLabel("バージョン別の横動画も作る").uncheck();
+  await page.getByRole("button", { name: "端末内で書き出す", exact: true }).click();
+  await expect(page.getByRole("region", { name: "端末内書き出し" }).getByRole("status")).toContainText("現在の設定で予約しました。");
+  await durable(page);
+  const before = await inspect();
+  expect(before.map(e => e.filename)).toEqual(["LEGACY.mp4", "All Versions.mp4"]);
+  expect(before[0].bytes).toBeGreaterThan(0);
+  expect((await inventory(page))[2]).toHaveLength(2);
+  await page.reload();
+  await expect.poll(async () => (await inspect()).length, { timeout: 35_000 }).toBe(2);
+  const after = await inspect();
+  expect(after.map(e => e.id)).toEqual(before.map(e => e.id));
+  expect(after[0]).toEqual(before[0]);
+  expect((await inventory(page))[2]).toHaveLength(2);
+  expect(arimoRequests).toBe(0);
 });
