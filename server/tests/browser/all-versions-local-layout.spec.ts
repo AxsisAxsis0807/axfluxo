@@ -351,7 +351,7 @@ test("V4 loads both bundled Arimo weights from the Pages base path", async ({ pa
 });
 
 test("deferred V4 preparation fails closed and retries the same job after Arimo is restored", async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const { outputFiles: [bundle] } = await build({
     stdin: {
       resolveDir: resolve("."),
@@ -409,10 +409,13 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
           const real = usesTimedLocalEncoding(fullMix);
           const original = OfflineAudioContext.prototype.startRendering;
           let release, calls = 0;
+          const native = [];
           const gate = new Promise(resolve => { release = resolve; });
           OfflineAudioContext.prototype.startRendering = function() {
             calls++;
-            return gate.then(() => original.call(this));
+            const task = gate.then(() => original.call(this));
+            native.push(task);
+            return task;
           };
           const factory = deferredV4Showcase(cover,title,false);
           const stalledJob = factory(source,0,1,"portrait","stalled.mp4");
@@ -439,9 +442,11 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
             setTimeout(()=>URL.revokeObjectURL(url),1000);
           };
           window.cancelPcmAudit = () => queue.cancel(ids[0]);
-          window.releasePcmAudit = () => {
+          window.releasePcmAudit = async () => {
             OfflineAudioContext.prototype.startRendering = original;
             release();
+            await Promise.allSettled(native);
+            await new Promise(resolve=>setTimeout(resolve,0));
           };
         };
         window.repeatCancelledPcm = async () => {
@@ -485,6 +490,20 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
             OfflineAudioContext.prototype.startRendering=original;
             gates.forEach(release=>release());
           }
+        };
+        window.longPcmAudit = async () => {
+          const original=OfflineAudioContext.prototype.startRendering;
+          let calls=0;
+          OfflineAudioContext.prototype.startRendering=function(){
+            calls++;
+            return new Promise(resolve=>setTimeout(resolve,11000)).then(()=>original.call(this));
+          };
+          try {
+            const started=performance.now();
+            const fresh=deferredV4Showcase(cover,title,false)({...source,file:wav(1,3),end:3,duration:3},0,3,'portrait','long.mp4');
+            await fresh.prepareVideo(new AbortController().signal);
+            return {calls,elapsed:performance.now()-started};
+          }finally{OfflineAudioContext.prototype.startRendering=original;}
         };
         window.startLateCanvasAudit = () => {
           const originalLoad = document.fonts.load;
@@ -590,7 +609,7 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
     pcmAuditState: () => {calls:number;real:boolean;entries:[string,string?][]};
   }).pcmAuditState());
   const startPcm = () => page.evaluate(() => (window as unknown as {startPcmAudit:()=>Promise<void>}).startPcmAudit());
-  const releasePcm = () => page.evaluate(() => (window as unknown as {releasePcmAudit:()=>void}).releasePcmAudit());
+  const releasePcm = () => page.evaluate(() => (window as unknown as {releasePcmAudit:()=>Promise<void>}).releasePcmAudit());
   const checkFollowing = async () => {
     const state = await pcm();
     if (test.info().project.name === "chromium") expect(state.real).toBe(true);
@@ -636,6 +655,10 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
   expect(repeated.blocked).toContain("まだ終了していません");
   expect(repeated.count).toBe(2);
   expect(repeated.recovered).toBe(true);
+  const long = await page.evaluate(() => (window as unknown as {longPcmAudit:()=>Promise<{calls:number;elapsed:number}>}).longPcmAudit());
+  expect(long.calls).toBe(3);
+  expect(long.elapsed).toBeGreaterThan(30_000);
+  console.log("PCM recovery: healthy analysis with progress completed after 30 seconds");
 
   const canvas = () => page.evaluate(() => (window as unknown as {
     lateCanvasState: () => {calls:number;contexts:number;failure:string};
