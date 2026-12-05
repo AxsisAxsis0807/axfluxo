@@ -348,6 +348,7 @@ test("V4 loads both bundled Arimo weights from the Pages base path", async ({ pa
 });
 
 test("deferred V4 preparation fails closed and retries the same job after Arimo is restored", async ({ page }) => {
+  test.setTimeout(60_000);
   const { outputFiles: [bundle] } = await build({
     stdin: {
       resolveDir: resolve("."),
@@ -380,6 +381,12 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
           job = deferredV4Showcase(cover,title,false)(source,0,1,"portrait","V4.mp4");
           return [job.width,job.height,job.audioFadeOutSeconds,job.requireTimedMp4];
         };
+        window.cancelV4 = async () => {
+          const controller = new AbortController();
+          const preparing = job.prepareVideo(controller.signal);
+          controller.abort(Error("cancelled for audit"));
+          await preparing;
+        };
         window.prepareV4 = async () => {
           const signal = new AbortController().signal;
           const draw = await job.prepareVideo(signal);
@@ -405,12 +412,19 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
     define: { "process.env.NEXT_PUBLIC_BASE_PATH": '"/axfluxo"' },
   });
   let available = false;
+  let stalled = false;
+  let releaseStall!: () => void;
+  const stallGate = new Promise<void>(resolve => { releaseStall = resolve; });
   const requests: string[] = [];
-  await page.route("https://deferred-fonts.test/**", route => {
+  await page.route("https://deferred-fonts.test/**", async route => {
     const path = new URL(route.request().url()).pathname;
     const font = /^\/axfluxo\/fonts\/(arimo-latin-(400|700)-normal\.woff2)$/.exec(path);
     if (font) {
       requests.push(font[2]);
+      if (stalled) {
+        await stallGate;
+        return route.abort();
+      }
       return available
         ? route.fulfill({ path: resolve("public/fonts", font[1]), contentType: "font/woff2" })
         : route.abort();
@@ -426,6 +440,19 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
   const prepare = () => page.evaluate(() => (window as unknown as {prepareV4: () => Promise<{identical: boolean; fonts: string[][]}>}).prepareV4());
   await expect(prepare()).rejects.toThrow(/V4の描画素材または指定フォント/);
   expect(requests.length).toBeGreaterThan(0);
+  stalled = true;
+  const beforeStall = requests.length;
+  try {
+    const cancellation = page.evaluate(() => (window as unknown as {cancelV4: () => Promise<void>}).cancelV4());
+    await expect(cancellation).rejects.toThrow(/cancelled for audit/);
+    await expect.poll(() => requests.length).toBeGreaterThan(beforeStall);
+    const started = Date.now();
+    await expect(prepare()).rejects.toThrow(/V4の描画素材または指定フォント/);
+    expect(Date.now() - started).toBeLessThan(25_000);
+  } finally {
+    stalled = false;
+    releaseStall();
+  }
   available = true;
   const result = await prepare();
   expect(result.fonts).toEqual([["400","loaded"],["700","loaded"]]);
