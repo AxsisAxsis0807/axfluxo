@@ -34,6 +34,32 @@ const landscape = {
 const titleFont = '700 56px Arial, "Ax Noto", sans-serif';
 const clockFont = "400 30px Arial, sans-serif";
 
+let arimo: Promise<void> | undefined;
+function loadArimo() {
+  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  arimo ??= Promise.all(
+    ["400", "700"].map((weight) =>
+      new FontFace(
+        "AxFluxo Arimo",
+        `url(${basePath}/fonts/arimo-latin-${weight}-normal.woff2)`,
+        {
+          weight,
+          unicodeRange:
+            "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
+        },
+      ).load(),
+    ),
+  )
+    .then((fonts) => {
+      for (const font of fonts) document.fonts.add(font);
+    })
+    .catch((error: unknown) => {
+      arimo = undefined;
+      throw error;
+    });
+  return arimo;
+}
+
 function surface(width: number, height: number) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -147,8 +173,9 @@ export async function musicShowcase(
   needsLandscape: boolean,
   v4 = false,
 ) {
-  const selectedTitleFont = v4 ? '700 54px Arimo, Arial, "Ax Noto", sans-serif' : titleFont;
-  const selectedClockFont = v4 ? "400 29px Arimo, Arial, sans-serif" : clockFont;
+  if (v4) await loadArimo();
+  const selectedTitleFont = v4 ? '700 54px "AxFluxo Arimo", Arial, "Ax Noto", sans-serif' : titleFont;
+  const selectedClockFont = v4 ? '400 29px "AxFluxo Arimo", Arial, sans-serif' : clockFont;
   await document.fonts.load(selectedTitleFont, title);
   if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(title))
     await document.fonts.load(v4 ? '700 54px "Ax Noto"' : '700 56px "Ax Noto"', title);

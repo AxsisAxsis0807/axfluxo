@@ -103,7 +103,10 @@ export function v4Analyzer(totalSamples:number): {
 // The last displayed frame is black; shortened clips scale the outro.
 const tail=[[0,0],[0.5,0.273044],[1,0.770296],[1.4,0.880675],[2,1]] as const;
 export function v4Opacity(seconds:number,duration:number){
-  const last=Math.max(0,(Math.ceil(duration*60)-1)/60);
+  // Match the timed encoder: round the audio to whole PCM samples before
+  // counting video frames, including any final partial frame.
+  const samples = Math.round(duration * rate);
+  const last = Math.max(0, (Math.ceil(samples / hop) - 1) / 60);
   const elapsed=Math.max(0,Math.min(last,seconds));
   if(last===0)return {cover:0,title:0,clock:0,spectrum:0};
   const remaining=(last-elapsed)*2/Math.min(2,last);

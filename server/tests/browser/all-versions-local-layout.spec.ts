@@ -300,3 +300,49 @@ test("All Versions local jobs draw the cover, centered title band and version ti
   expect(legacyBefore.legacyTitle).toBeGreaterThan(100);
   expect(legacyAfter.legacyTitle).toBeGreaterThan(100);
 });
+
+test("V4 loads both bundled Arimo weights from the Pages base path", async ({ page }) => {
+  const { outputFiles: [bundle] } = await build({
+    stdin: {
+      resolveDir: resolve("."),
+      contents: `
+        import { musicShowcase } from './src/services/video/music-showcase';
+        window.inspectV4Font = async () => {
+          const artwork = document.createElement('canvas');
+          artwork.width = artwork.height = 1;
+          const cover = new Image();
+          cover.src = artwork.toDataURL();
+          await cover.decode();
+          await musicShowcase(cover, "BROS SUCH A DIGGER FUNK", false, true);
+          return Array.from(document.fonts)
+            .filter(face => face.family.replaceAll('"', '') === "AxFluxo Arimo")
+            .map(face => [face.weight, face.status])
+            .sort();
+        };
+      `,
+    },
+    bundle: true,
+    write: false,
+    define: { "process.env.NEXT_PUBLIC_BASE_PATH": '"/axfluxo"' },
+  });
+
+  const requests: string[] = [];
+  await page.route("https://fonts.test/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const font = /^\/axfluxo\/fonts\/(arimo-latin-(400|700)-normal\.woff2)$/.exec(path);
+    if (font) {
+      requests.push(font[2]);
+      return route.fulfill({ path: resolve("public/fonts", font[1]), contentType: "font/woff2" });
+    }
+    return path === "/axfluxo/"
+      ? route.fulfill({ contentType: "text/html", body: "<!doctype html><body></body>" })
+      : route.abort();
+  });
+  await page.goto("https://fonts.test/axfluxo/");
+  await page.addScriptTag({ content: bundle.text });
+  const fonts = await page.evaluate(() =>
+    (window as unknown as { inspectV4Font: () => Promise<string[][]> }).inspectV4Font(),
+  );
+  expect(fonts).toEqual([["400", "loaded"], ["700", "loaded"]]);
+  expect(requests.sort()).toEqual(["400", "700"]);
+});
