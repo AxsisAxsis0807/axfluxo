@@ -21,9 +21,9 @@ export function showcaseFeatureProvider(v4 = false) {
     source: Source,
     start: number,
     end: number,
-    signal: AbortSignal,
+    parent: AbortSignal,
   ) => {
-    signal.throwIfAborted();
+    parent.throwIfAborted();
     const key = JSON.stringify([start, end, source.duration]);
     if (cached?.file === source.file && cached.key === key)
       return cached.features;
@@ -35,8 +35,37 @@ export function showcaseFeatureProvider(v4 = false) {
       source: new BlobSource(source.file),
       formats: ALL_FORMATS,
     });
-    try {
+    const control = new AbortController();
+    const signal = control.signal;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      input.dispose();
+    };
+    // A progress deadline, not a total-duration limit: long healthy PCM scans
+    // may exceed 30 seconds. A stalled native decode must not hold the queue.
+    let lastProgress = Date.now();
+    const progress = () => {
+      signal.throwIfAborted();
+      lastProgress = Date.now();
+    };
+    const watchdog = () => {
+      const remaining = 30_000 - (Date.now() - lastProgress);
+      if (remaining <= 0) control.abort(Error("曲紹介のPCM解析がタイムアウトしました。再試行してください。"));
+      else timer = setTimeout(watchdog, remaining);
+    };
+    const forwardAbort = () => control.abort(parent.reason);
+    const onAbort = () => { try { dispose(); } catch { /* cancellation still releases the waiter */ } };
+    parent.addEventListener("abort", forwardAbort, { once: true });
+    signal.addEventListener("abort", onAbort, { once: true });
+    if (parent.aborted) forwardAbort();
+    timer = setTimeout(watchdog, 30_000);
+    const run = async () => {
+      signal.throwIfAborted();
       const audio = await input.getPrimaryAudioTrack();
+      progress();
       if (!audio) throw Error("曲紹介に使える音声トラックがありません。");
       const plan = await inspectTimedAudio(
         audio,
@@ -45,7 +74,9 @@ export function showcaseFeatureProvider(v4 = false) {
         source.duration,
         signal,
         source.file,
+        progress,
       );
+      progress();
       for await (const sample of timedAudio(
         audio,
         plan,
@@ -53,9 +84,10 @@ export function showcaseFeatureProvider(v4 = false) {
         samples,
         signal,
         source.file,
+        progress,
       )) {
         try {
-          signal.throwIfAborted();
+          progress();
           const left = new Float32Array(sample.numberOfFrames);
           const right = new Float32Array(sample.numberOfFrames);
           sample.copyTo(left, { planeIndex: 0, format: "f32-planar" });
@@ -75,7 +107,7 @@ export function showcaseFeatureProvider(v4 = false) {
               right.subarray(offset, offset + 6400),
             );
             await new Promise<void>((resolve) => setTimeout(resolve, 0));
-            signal.throwIfAborted();
+            progress();
           }
         } finally {
           sample.close();
@@ -85,8 +117,21 @@ export function showcaseFeatureProvider(v4 = false) {
       const features = analyzer.finish();
       cached = { file: source.file, key, features };
       return features;
+    };
+    try {
+      // OfflineAudioContext promises have no cancellation API. Dispose the
+      // media input, reject the waiter promptly, and fence any late result.
+      return await new Promise<ShowcaseFeatures>((resolve, reject) => {
+        const abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, { once: true });
+        if (signal.aborted) abort();
+        void run().then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+      });
     } finally {
-      input.dispose();
+      clearTimeout(timer);
+      parent.removeEventListener("abort", forwardAbort);
+      signal.removeEventListener("abort", onAbort);
+      dispose();
     }
   };
 }
