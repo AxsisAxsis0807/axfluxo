@@ -34,10 +34,29 @@ const landscape = {
 const titleFont = '700 56px Arial, "Ax Noto", sans-serif';
 const clockFont = "400 30px Arial, sans-serif";
 
+/** Stop waiting for an unresponsive dependency without publishing late results. */
+function boundedPreparation<T>(work: Promise<T>, milliseconds: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(Error("V4の描画準備がタイムアウトしました。")), milliseconds);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** A cancelled consumer releases its queue slot; other consumers may share preparation. */
+function waitForPreparation<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) abort();
+    void work.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
 let arimo: Promise<void> | undefined;
 function loadArimo() {
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-  arimo ??= Promise.all(
+  arimo ??= boundedPreparation(Promise.all(
     ["400", "700"].map((weight) =>
       new FontFace(
         "AxFluxo Arimo",
@@ -49,7 +68,7 @@ function loadArimo() {
         },
       ).load(),
     ),
-  )
+  ), 15_000)
     .then((fonts) => {
       for (const font of fonts) document.fonts.add(font);
     })
@@ -360,7 +379,7 @@ export function deferredV4Showcase(
   let pending: ReturnType<typeof musicShowcase> | undefined;
   function prepare() {
     if (!pending) {
-      pending = musicShowcase(cover, title, needsLandscape, true).catch((error: unknown) => {
+      pending = boundedPreparation(musicShowcase(cover, title, needsLandscape, true), 30_000).catch((error: unknown) => {
         pending = undefined;
         throw Error("V4の描画素材または指定フォントを準備できません。接続を確認して再試行してください。", { cause: error });
       });
@@ -375,7 +394,7 @@ export function deferredV4Showcase(
     () => { throw Error("V4の描画準備が完了していません。"); },
     async (signal) => {
       signal.throwIfAborted();
-      const make = await prepare();
+      const make = await waitForPreparation(prepare(), signal);
       signal.throwIfAborted();
       const job = make(source, start, end, layout, filename);
       const draw = await job.prepareVideo!(signal);
