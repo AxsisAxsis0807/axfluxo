@@ -626,8 +626,10 @@ test("a blocked reservation never reports success before storage commits", async
   // A new explicit reservation uses the current editor, not the rejected one.
   await page.getByRole("button", { name: "端末内で書き出す", exact: true }).click();
   await expect(exports.getByRole("status")).toContainText("現在の設定で予約しました。");
-  expect(await queueCount()).toBe(3);
-  expect((await inventory(page))[2]).toHaveLength(3);
+  // Blank portrait end intentionally reserves only the mix and individual landscape.
+  expect(await page.getByLabel("縦型終了時間")).toHaveValue("");
+  expect(await queueCount()).toBe(2);
+  expect((await inventory(page))[2]).toHaveLength(2);
 });
 
 test("one All Versions reservation keeps the full mix, short, and each version independent after reload", async ({ page }) => {
