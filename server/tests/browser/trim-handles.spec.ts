@@ -384,16 +384,22 @@ test("short trim edges can cross without changing the landscape Version boundari
   for (let i = 0; i < 4; i++)
     await page.getByRole("button", { name: "縮小", exact: true }).click();
   await touchDrag(page, page.locator('[data-action="start"]'), 50);
-  const start = page.getByLabel("開始秒", { exact: true });
-  await expect.poll(async () => Number(await start.inputValue())).toBeGreaterThan(2);
+  const start = page.getByLabel("縦型開始時間", { exact: true });
+  await expect.poll(async () => {
+    const [m, s] = (await start.inputValue()).split(":").map(Number);
+    return m * 60 + s;
+  }).toBeGreaterThan(2);
   const timeline = page.getByTestId("video-timeline");
   await timeline.focus();
   await timeline.press("End");
   const endHandle = page.locator('[data-action="end"]');
   await visibleHandle(endHandle);
   await touchDrag(page, endHandle, -50);
-  const end = page.getByLabel("終了秒", { exact: true });
-  await expect.poll(async () => Number(await end.inputValue())).toBeLessThan(6);
+  const end = page.getByLabel("縦型終了時間", { exact: true });
+  await expect.poll(async () => {
+    const [m, s] = (await end.inputValue()).split(":").map(Number);
+    return m * 60 + s;
+  }).toBeLessThan(6);
   await expect(
     page.getByLabel("version境界（素材内の秒、カンマ区切り）"),
   ).toHaveValue("2,6");

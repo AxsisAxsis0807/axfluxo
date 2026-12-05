@@ -11,6 +11,7 @@ export default function AllVersionsAudioCards({
   onToggle,
   onMove,
   renderTrim,
+  renderOutputs,
 }: {
   edit: AudioEdit;
   songTitle: string;
@@ -20,6 +21,7 @@ export default function AllVersionsAudioCards({
   onToggle: (id: string) => void;
   onMove: (id: string, direction: -1 | 1) => void;
   renderTrim: (index: number) => ReactNode;
+  renderOutputs?: (index: number) => ReactNode;
 }) {
   const { byId } = versionRows(edit);
   return (
@@ -91,6 +93,7 @@ export default function AllVersionsAudioCards({
                   </button>
                 </div>
               </div>
+              {renderOutputs?.(index)}
               <button
                 type="button"
                 className="av-trim-button"

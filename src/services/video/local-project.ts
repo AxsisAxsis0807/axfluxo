@@ -89,7 +89,14 @@ export type LocalProjectData = {
   coverFile?: File;
   coverId: string;
   short?: AllVersionsShort;
-  musicShowcase?: { version: 1; title: string; individual: boolean };
+  musicShowcase?: {
+    version: 1;
+    title: string;
+    individual: boolean;
+    /** Legacy recipes use project.short and omit these optional fields. */
+    portraits?: AllVersionsShort[];
+    individualSourceIds?: string[];
+  };
   names: string;
   ranges: Range[];
   username: string;
@@ -278,6 +285,16 @@ async function createLocalJobs(
       ? makeShowcase(source, short.start, short.end, "portrait", "All Versions Short.mp4")
       : allVersionsShortJob(short, source, image));
   }
+  if (settings?.portraits && makeShowcase) {
+    for (let i = 0; i < sources.length; i++) {
+      const source = sources[i];
+      const short = settings.portraits.find(item => item.sourceId === source.id);
+      if (!short) continue;
+      const name = source.file.name.replace(/\.[^.]+$/, "").replace(/[\u0000-\u001f\/\\:*?"<>|]/g, "_");
+      const filename = `${String(i + 1).padStart(2, "0")} ${Array.from(name).slice(0, 100).join("")} Short.mp4`;
+      jobs.push(makeShowcase(source, short.start, short.end, "portrait", filename));
+    }
+  }
   if (settings?.individual && makeShowcase) {
     let i = 0;
     for (const source of sources) {
@@ -285,7 +302,8 @@ async function createLocalJobs(
       for (let j = 1; j < bounds.length; j++) {
         const name = labels[i].trim().replace(/[\u0000-\u001f\/\\:*?"<>|]/g, "_");
         const filename = `${String(i + 1).padStart(2, "0")} ${Array.from(name).slice(0, 110).join("")}.mp4`;
-        jobs.push(makeShowcase(source, bounds[j - 1], bounds[j], "landscape", filename));
+        if (!settings.individualSourceIds || settings.individualSourceIds.includes(source.id))
+          jobs.push(makeShowcase(source, bounds[j - 1], bounds[j], "landscape", filename));
         i++;
       }
     }
@@ -301,7 +319,11 @@ export async function buildLocalJobs(
   const project = {
     ...value,
     ...(value.short ? { short: { ...value.short } } : {}),
-    ...(value.musicShowcase ? { musicShowcase: { ...value.musicShowcase } } : {}),
+    ...(value.musicShowcase ? { musicShowcase: {
+      ...value.musicShowcase,
+      ...(value.musicShowcase.portraits ? { portraits: value.musicShowcase.portraits.map(item => ({ ...item })) } : {}),
+      ...(value.musicShowcase.individualSourceIds ? { individualSourceIds: [...value.musicShowcase.individualSourceIds] } : {}),
+    } } : {}),
     sources: value.sources.map((s) => ({ ...s })),
     ranges: value.ranges.map((r) => ({ ...r })),
   };
@@ -322,6 +344,20 @@ export function localProjectIssue(project: LocalProjectData): string {
       if (project.musicShowcase && (project.musicShowcase.version !== 1 || !project.cover ||
         !project.musicShowcase.title.trim()))
         return "曲紹介動画の曲名とカバー画像を指定してください。";
+      const settings = project.musicShowcase;
+      if (settings?.portraits) {
+        if (project.short || new Set(settings.portraits.map(item => item.sourceId)).size !== settings.portraits.length)
+          return "縦型動画の予約が重複しています。";
+        for (const item of settings.portraits) {
+          const source = project.sources.find(s => s.id === item.sourceId);
+          if (!source || !item.title.trim() || !validShortRange(item, source.duration))
+            return "縦型動画の開始・終了を音源の範囲内で指定してください。";
+        }
+      }
+      if (settings?.individualSourceIds && (
+        new Set(settings.individualSourceIds).size !== settings.individualSourceIds.length ||
+        settings.individualSourceIds.some(id => !project.sources.some(s => s.id === id))
+      )) return "個別横動画の音源設定を確認してください。";
       if (project.short) {
         const source = project.sources.find((item) => item.id === project.short?.sourceId);
         if (!project.cover || !project.short.title.trim())

@@ -5,6 +5,9 @@ import {
   validShortRange,
   type ShortRange,
 } from "../../services/video/all-versions-short";
+import {
+  emptyShowcaseTime, formatShowcaseTime, resolveShowcaseTime, type ShowcaseTimeDraft,
+} from "../../domain/video/showcase-time";
 import LocalCompositionPreview from "./LocalCompositionPreview";
 import LocalMediaPreview from "./LocalMediaPreview";
 import LocalTimeline from "./LocalTimeline";
@@ -108,21 +111,21 @@ export default function LocalVideoTool({
   const { sources, names } = audio;
   const [cover, setCover] = useState("");
   const [songTitle, setSongTitle] = useState("");
-  const [shortSourceId, setShortSourceId] = useState<string>();
   const [individual, setIndividual] = useState(true);
+  const [excludedHorizontal, setExcludedHorizontal] = useState<string[]>([]);
   const [trimScope, setTrimScope] = useState<"all-versions" | "short">("all-versions");
-  const [shortRanges, setShortRanges] = useState<Record<string, ShortRange>>({});
-  const shortSource = sources.find((source) => source.id === shortSourceId) ?? sources[0];
-  const short = !fnf && shortSource && songTitle.trim() && cover
-    ? {
-        ...(shortRanges[shortSource.id] ?? initialShortRange(shortSource.duration)),
-        sourceId: shortSource.id,
-        title: songTitle,
-      }
-    : undefined;
+  const [shortTimes, setShortTimes] = useState<Record<string, ShowcaseTimeDraft>>({});
+  const shortSelections = sources.map(source => ({
+    source, range: resolveShowcaseTime(shortTimes[source.id] ?? emptyShowcaseTime, source.duration),
+  }));
+  const portraits = shortSelections.flatMap(({ source, range }) =>
+    range.status === "ready" ? [{ sourceId: source.id, title: songTitle, start: range.start, end: range.end }] : []);
+  const individualSourceIds = individual ? sources.filter(s => !excludedHorizontal.includes(s.id)).map(s => s.id) : [];
+  const hasShowcase = !fnf && !!songTitle.trim() && !!cover;
+  const invalidPortraits = shortSelections.filter(({ range }) => range.status === "invalid").length;
   const [openTrimId, setOpenTrimId] = useState<string | null>(null);
   const [previewKey, setPreviewKey] = useState("");
-  const key = JSON.stringify([songTitle, names, layout, cover, short, individual, sources.map(
+  const key = JSON.stringify([songTitle, names, layout, cover, portraits, individualSourceIds, shortTimes, sources.map(
     ({ id, start, end, markers }) => [id, start, end, markers],
   )]);
   const currentPreviewKey = useRef(key);
@@ -313,8 +316,10 @@ export default function LocalVideoTool({
       coverFile,
       coverId,
       names: fnf ? names : exportNames(songTitle, names),
-      short,
-      ...(!fnf && short ? { musicShowcase: { version: 1, title: songTitle, individual } } : {}),
+      ...(hasShowcase ? { musicShowcase: {
+        version: 1, title: songTitle, individual,
+        portraits, individualSourceIds,
+      } } : {}),
       ranges,
       username,
       scaleFactor,
@@ -332,16 +337,46 @@ export default function LocalVideoTool({
     if (closing || activePreviewId !== id) setActivePreviewId(null);
     setOpenTrimId(closing ? null : id);
   }
+  function changeShortTime(id: string, key: keyof ShowcaseTimeDraft, value: string) {
+    setShortTimes(old => ({ ...old, [id]: { ...(old[id] ?? emptyShowcaseTime), [key]: value } }));
+  }
   function changeShortRange(source: Source, range: ShortRange) {
-    const bounded = { start: range.start, end: Math.min(range.end, source.duration) };
+    const bounded = { start: Math.floor(range.start * 1000) / 1000,
+      end: Math.floor(Math.min(range.end, source.duration) * 1000) / 1000 };
     if (!validShortRange(bounded, source.duration)) return;
-    setShortRanges((old) => ({ ...old, [source.id]: bounded }));
-    setShortSourceId(source.id);
+    setShortTimes(old => ({ ...old, [source.id]: {
+      start: formatShowcaseTime(bounded.start), end: formatShowcaseTime(bounded.end),
+    } }));
+  }
+  function renderOutputs(s: Source) {
+    const draft = shortTimes[s.id] ?? emptyShowcaseTime;
+    const range = resolveShowcaseTime(draft, s.duration);
+    return <div className="av-short-trim">
+      <strong>縦型動画の使用区間</strong>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
+        <label style={{ display: "grid" }}>縦型開始時間
+          <input type="text" inputMode="text" value={draft.start}
+            placeholder="0:00" onChange={e => changeShortTime(s.id, "start", e.target.value)} />
+        </label>
+        <label style={{ display: "grid" }}>縦型終了時間
+          <input type="text" inputMode="text" value={draft.end}
+            placeholder="分:秒" onChange={e => changeShortTime(s.id, "end", e.target.value)} />
+        </label>
+      </div>
+      <p role="status">{range.status === "ready"
+        ? `縦型：${formatShowcaseTime(range.end - range.start)} / 音源 ${formatShowcaseTime(s.duration)}`
+        : range.status === "blank" ? "終了時間が未入力のため縦型は予約しません。"
+        : "時間が無効です。この縦型は予約対象外です。"}</p>
+      <label><input type="checkbox" checked={individual && !excludedHorizontal.includes(s.id)}
+        disabled={!individual} onChange={e => setExcludedHorizontal(old =>
+          e.target.checked ? old.filter(id => id !== s.id) : [...old, s.id])} />この音源の個別横動画を作る</label>
+    </div>;
   }
   function renderTrim(s: Source, i: number) {
     const editingShort = !fnf && trimScope === "short";
+    const selected = resolveShowcaseTime(shortTimes[s.id] ?? emptyShowcaseTime, s.duration);
     const range = editingShort
-      ? shortRanges[s.id] ?? initialShortRange(s.duration)
+      ? selected.status === "ready" ? selected : initialShortRange(s.duration)
       : { start: s.start, end: s.end };
     const editRange = ({ start, end }: ShortRange) => {
       if (editingShort) return changeShortRange(s, { start, end });
@@ -350,7 +385,6 @@ export default function LocalVideoTool({
         markers.every(marker => marker > candidate.start && marker < candidate.end))
         patch(s.id, candidate);
     };
-    const selectedForShort = shortSource?.id === s.id;
     const markers = s.markers.trim() ? s.markers.split(",").map(Number) : [];
     return (
       <div className={fnf ? undefined : "av-short-trim"}>
@@ -365,13 +399,9 @@ export default function LocalVideoTool({
                   <option value="short">縦ショート</option>
                 </select>
               </label>
-              <button
-                type="button"
-                aria-pressed={selectedForShort}
-                onClick={() => { setShortSourceId(s.id); setTrimScope("short"); }}
-              >
-                {selectedForShort ? "ショートに使用中" : "この音源をショートに使う"}
-              </button>
+              {editingShort && selected.status !== "ready" && (
+                <p>波形で区間を編集すると縦型の開始・終了時間が入力されます。</p>
+              )}
             </header>
           )}
           {activePreviewId === s.id ? (
@@ -459,26 +489,18 @@ export default function LocalVideoTool({
           />
           {!fnf && (
             <>
-              <label>
-                開始秒
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={range.start}
-                  onChange={(e) => editRange({ ...range, start: Number(e.target.value) })}
-                />
-              </label>
-              <label>
-                終了秒
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={range.end}
-                  onChange={(e) => editRange({ ...range, end: Number(e.target.value) })}
-                />
-              </label>
+              {!editingShort && <>
+                <label>
+                  開始秒
+                  <input type="number" min={0} step="0.01" value={range.start}
+                    onChange={e => editRange({ ...range, start: Number(e.target.value) })} />
+                </label>
+                <label>
+                  終了秒
+                  <input type="number" min={0} step="0.01" value={range.end}
+                    onChange={e => editRange({ ...range, end: Number(e.target.value) })} />
+                </label>
+              </>}
               <label>
                 version境界（素材内の秒、カンマ区切り）
                 <input
@@ -490,8 +512,8 @@ export default function LocalVideoTool({
                 onClick={() => {
                   setActivePreviewId(null);
                   setOpenTrimId(null);
-                  setShortSourceId((id) => id === s.id ? undefined : id);
-                  setShortRanges(({ [s.id]: removed, ...remaining }) => {
+                  setExcludedHorizontal(ids => ids.filter(id => id !== s.id));
+                  setShortTimes(({ [s.id]: removed, ...remaining }) => {
                     void removed;
                     return remaining;
                   });
@@ -583,6 +605,7 @@ export default function LocalVideoTool({
           openId={openTrimId}
           onToggle={toggleTrim}
           onMove={(id, direction) => setAudio((old) => reorderAudio(old, id, direction))}
+          renderOutputs={(index) => renderOutputs(sources[index])}
           renderTrim={(index) => renderTrim(sources[index], index)}
         />
       )}
@@ -700,7 +723,10 @@ export default function LocalVideoTool({
       )}
       {!fnf && (
         <>
-          <p>曲名とカバー画像を入れると、All Versionsと一緒に縦ショートを予約します。</p>
+          <p>曲名・カバー画像と各音源の時間指定からAll Versions、縦型、個別横型を一括予約します。</p>
+          <p>縦型の予約対象：{hasShowcase ? portraits.length : 0}本。終了時間が空欄または無効な縦型は除外します。
+            {invalidPortraits > 0 && ` 入力エラー：${invalidPortraits}件。`}
+            {!hasShowcase && " 曲名とカバー画像を設定してください。"}</p>
           <label>
             <input type="checkbox" checked={individual} onChange={event => setIndividual(event.target.checked)} />
             バージョン別の横動画も作る
@@ -715,7 +741,7 @@ export default function LocalVideoTool({
             .then((jobs) => {
               if (!fnf && currentPreviewKey.current !== key) return;
               setPreviewKey(key);
-              if (!fnf) setPreviewIndex(short ? 1 : 0);
+              if (!fnf) setPreviewIndex(hasShowcase && portraits.length ? 1 : 0);
               setPreviewJobs(jobs);
             })
             .catch((e) =>

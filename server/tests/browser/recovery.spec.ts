@@ -650,10 +650,11 @@ test("one All Versions reservation keeps the full mix, short, and each version i
   const second = page.getByRole("article", { name: "音源 2", exact: true });
   await second.getByRole("button", { name: "切り取り", exact: true }).click();
   await second.getByLabel("終了秒", { exact: true }).fill("1.75");
-  await second.getByRole("button", { name: "この音源をショートに使う" }).click();
-  await second.getByLabel("開始秒", { exact: true }).fill("0.25");
-  await second.getByLabel("終了秒", { exact: true }).fill("1.5");
-  await second.getByLabel("編集する範囲").selectOption("all-versions");
+  await expect(first.getByLabel("縦型開始時間")).toHaveValue("0:00");
+  await expect(first.getByLabel("縦型終了時間")).toHaveValue("");
+  await first.getByLabel("縦型終了時間").fill("0:01");
+  await second.getByLabel("縦型開始時間").fill("0:00.250");
+  await second.getByLabel("縦型終了時間").fill("1.5");
   await expect(second.getByLabel("終了秒", { exact: true })).toHaveValue("1.75");
   await page.evaluate(() =>
     (window as unknown as { localExportQueue: { pause: () => void } }).localExportQueue.pause(),
@@ -674,17 +675,18 @@ test("one All Versions reservation keeps the full mix, short, and each version i
   );
   const reserved = await inspect();
   expect(reserved.map(job => [job.width, job.height])).toEqual([
-    [1920, 1080], [1080, 1920], [1920, 1080], [1920, 1080], [1920, 1080],
+    [1920, 1080], [1080, 1920], [1080, 1920], [1920, 1080], [1920, 1080], [1920, 1080],
   ]);
-  expect(reserved.map(job => job.title)).toEqual(Array(5).fill("Mix - 東京"));
-  expect(reserved[1].ranges).toEqual([["two.mp3", 0.25, 1.5]]);
-  expect(reserved[2].ranges).toEqual([["one.mp3", 0, 1]]);
-  expect(reserved[3].ranges?.[0]?.slice(0, 2)).toEqual(["one.mp3", 1]);
-  expect(reserved[4].ranges).toEqual([["two.mp3", 0, 1.75]]);
+  expect(reserved.map(job => job.title)).toEqual(Array(6).fill("Mix - 東京"));
+  expect(reserved[1].ranges).toEqual([["one.mp3", 0, 1]]);
+  expect(reserved[2].ranges).toEqual([["two.mp3", 0.25, 1.5]]);
+  expect(reserved[3].ranges).toEqual([["one.mp3", 0, 1]]);
+  expect(reserved[4].ranges?.[0]?.slice(0, 2)).toEqual(["one.mp3", 1]);
+  expect(reserved[5].ranges).toEqual([["two.mp3", 0, 1.75]]);
   await durable(page);
   // Disable real encoding in the reloading page until we verify the recipes.
   await page.addInitScript(() => Object.defineProperty(window, "VideoEncoder", { value: undefined, configurable: true }));
   await page.reload();
-  await expect.poll(async () => (await inspect()).length, { timeout: 30_000 }).toBe(5);
+  await expect.poll(async () => (await inspect()).length, { timeout: 30_000 }).toBe(6);
   expect(await inspect()).toEqual(reserved);
 });
