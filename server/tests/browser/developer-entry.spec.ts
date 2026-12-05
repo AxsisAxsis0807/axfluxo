@@ -227,6 +227,28 @@ for (const scenario of [
     await expect(
       page.getByRole("region", { name: "合成プレビュー" }).locator("canvas"),
     ).toBeVisible();
+    // Refresh the exact same settings repeatedly and prove the actual media
+    // can play, not merely that a canvas or a media element exists.
+    const preview = page.getByRole("region", { name: "合成プレビュー" });
+    const media = preview.locator(mode === "all-versions" ? "audio" : "video");
+    for (let refresh = 0; refresh < 3; refresh++) {
+      if (refresh > 0) {
+        const previous = await media.elementHandle();
+        if (!previous) throw Error("Missing previous preview media");
+        await page.getByRole("button", { name: "合成プレビューを更新" }).click();
+        // Do not accidentally test playback of the previous job while the
+        // asynchronous preparation of the replacement job is still pending.
+        await expect.poll(() => previous.evaluate(el => el.isConnected)).toBe(false);
+        await previous.dispose();
+      }
+      await expect(media).toHaveAttribute("src", /^blob:/);
+      await media.evaluate(async (el: HTMLMediaElement) => {
+        el.muted = true;
+        await el.play();
+      });
+      await expect.poll(() => media.evaluate((el: HTMLMediaElement) => el.currentTime)).toBeGreaterThan(0.05);
+      await media.evaluate((el: HTMLMediaElement) => el.pause());
+    }
     const available = await page.evaluate(
       (toolMode) =>
         (toolMode === "all-versions" &&
