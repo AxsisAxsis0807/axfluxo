@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   initialShortRange,
   validShortRange,
@@ -125,11 +125,6 @@ export default function LocalVideoTool({
   const invalidPortraits = shortSelections.filter(({ range }) => range.status === "invalid").length;
   const [openTrimId, setOpenTrimId] = useState<string | null>(null);
   const [previewKey, setPreviewKey] = useState("");
-  const key = JSON.stringify([songTitle, names, layout, cover, portraits, individualSourceIds, shortTimes, sources.map(
-    ({ id, start, end, markers }) => [id, start, end, markers],
-  )]);
-  const currentPreviewKey = useRef(key);
-  currentPreviewKey.current = key;
   function setNames(value: string) {
     setAudio((old) => ({ ...old, names: value }));
   }
@@ -140,25 +135,37 @@ export default function LocalVideoTool({
     [cropBottom, setCropBottom] = useState(0),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(false);
+  const key = JSON.stringify([mode, songTitle, names, layout, cover, portraits, individualSourceIds, shortTimes, sources.map(
+    ({ id, start, end, markers }) => [id, start, end, markers],
+  ), ...(fnf ? [ranges, username, scaleFactor, cropTop, cropBottom] : [])]);
+  const currentPreviewKey = useRef(key);
+  const previewGeneration = useRef(0);
+  // A committed edit invalidates pending requests even if the user later
+  // returns to the original settings. Existing FNF display behavior is retained.
+  useLayoutEffect(() => {
+    if (currentPreviewKey.current !== key) {
+      currentPreviewKey.current = key;
+      previewGeneration.current++;
+    }
+  }, [key]);
   const urls = useRef<string[]>([]),
     active = useRef(true);
   useEffect(() => {
     active.current = true;
     return () => {
       active.current = false;
+      previewGeneration.current++;
       urls.current.forEach(URL.revokeObjectURL);
     };
   }, []);
   useEffect(() => {
-    if (!activePreviewId && !previewJobs.length) return;
-    const releaseOnBackground = () => {
-      if (!document.hidden) return;
+    const releaseOnPageHide = () => {
+      previewGeneration.current++;
       setActivePreviewId(null);
       setPreviewJobs([]);
     };
-    const releaseOnPageHide = () => {
-      setActivePreviewId(null);
-      setPreviewJobs([]);
+    const releaseOnBackground = () => {
+      if (document.hidden) releaseOnPageHide();
     };
     document.addEventListener("visibilitychange", releaseOnBackground);
     window.addEventListener("pagehide", releaseOnPageHide);
@@ -166,7 +173,7 @@ export default function LocalVideoTool({
       document.removeEventListener("visibilitychange", releaseOnBackground);
       window.removeEventListener("pagehide", releaseOnPageHide);
     };
-  }, [activePreviewId, previewJobs.length]);
+  }, []);
   const previousSources = useRef<Source[]>([]);
   useEffect(() => {
     for (const source of previousSources.current) {
@@ -188,6 +195,7 @@ export default function LocalVideoTool({
   }
   async function select(files: File[]) {
     if (!files.length) return;
+    previewGeneration.current++;
     setLoading(true);
     setError("");
     try {
@@ -204,6 +212,7 @@ export default function LocalVideoTool({
         .map((source) => source.id);
       // Only the first short/small source auto-opens, never multiple decoders.
       // Long videos remain opt-in; All Versions uses audio-only playback.
+      previewGeneration.current++;
       setActivePreviewId(lightweight[0] ?? null);
       setPreviewJobs([]);
       setAnalysisEnabledIds((old) => [
@@ -423,6 +432,7 @@ export default function LocalVideoTool({
           ) : (
             <button
               onClick={() => {
+                previewGeneration.current++;
                 setPreviewJobs([]);
                 setActivePreviewId(s.id);
               }}
@@ -538,6 +548,7 @@ export default function LocalVideoTool({
         <label>
           レイアウト
           <select value={layout} onChange={(event) => {
+            previewGeneration.current++;
             setLayout(event.target.value === "provisional-v1" ? "provisional-v1" : "reference-pasa-v1");
             setPreviewJobs([]);
           }}>
@@ -736,19 +747,21 @@ export default function LocalVideoTool({
       <button
         disabled={loading || !sources.length}
         onClick={() => {
+          const generation = ++previewGeneration.current;
+          const isCurrent = () => active.current &&
+            previewGeneration.current === generation && currentPreviewKey.current === key;
           setActivePreviewId(null);
           void prepare()
             .then((jobs) => {
-              if (!fnf && currentPreviewKey.current !== key) return;
+              if (!isCurrent()) return;
               setPreviewKey(key);
               if (!fnf) setPreviewIndex(hasShowcase && portraits.length ? 1 : 0);
               setPreviewJobs(jobs);
             })
-            .catch((e) =>
-              setError(
-                e instanceof Error ? e.message : "プレビューを準備できません。",
-              ),
-            );
+            .catch((e: unknown) => {
+              if (!isCurrent()) return;
+              setError(e instanceof Error ? e.message : "プレビューを準備できません。");
+            });
         }}
       >
         合成プレビューを更新
