@@ -140,27 +140,30 @@ export default function LocalVideoTool({
   ), ...(fnf ? [ranges, username, scaleFactor, cropTop, cropBottom] : [])]);
   const currentPreviewKey = useRef(key);
   const previewGeneration = useRef(0);
+  // This is a mutable request counter, not a DOM ref. Cleanup must invalidate
+  // the latest generation, rather than a value captured when mounting.
+  const invalidatePreview = useCallback(() => { previewGeneration.current++; }, []);
   // A committed edit invalidates pending requests even if the user later
   // returns to the original settings. Existing FNF display behavior is retained.
   useLayoutEffect(() => {
     if (currentPreviewKey.current !== key) {
       currentPreviewKey.current = key;
-      previewGeneration.current++;
+      invalidatePreview();
     }
-  }, [key]);
+  }, [key, invalidatePreview]);
   const urls = useRef<string[]>([]),
     active = useRef(true);
   useEffect(() => {
     active.current = true;
     return () => {
       active.current = false;
-      previewGeneration.current++;
+      invalidatePreview();
       urls.current.forEach(URL.revokeObjectURL);
     };
-  }, []);
+  }, [invalidatePreview]);
   useEffect(() => {
     const releaseOnPageHide = () => {
-      previewGeneration.current++;
+      invalidatePreview();
       setActivePreviewId(null);
       setPreviewJobs([]);
     };
@@ -173,7 +176,7 @@ export default function LocalVideoTool({
       document.removeEventListener("visibilitychange", releaseOnBackground);
       window.removeEventListener("pagehide", releaseOnPageHide);
     };
-  }, []);
+  }, [invalidatePreview]);
   const previousSources = useRef<Source[]>([]);
   useEffect(() => {
     for (const source of previousSources.current) {
