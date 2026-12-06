@@ -319,6 +319,86 @@ for (const scenario of [
         await media.evaluate((el: HTMLMediaElement) => el.pause());
       }
     }
+    if (mode === "all-versions") {
+      // PR59-01: delay the first real cover decode callback, allow the
+      // later refresh to finish, and only then deliver the older result.
+      // Also cover rejection and pagehide, neither of which may resurrect
+      // a superseded preview. All actual drawing and playback remain real.
+      const refresh = page.getByRole("button", {name:"合成プレビューを更新"});
+      for (const outcome of ["success", "error", "pagehide"] as const) {
+        const gate = await page.evaluateHandle(() => {
+          const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,"src")!;
+          let captured = false, ready = false;
+          let release: ((fail:boolean)=>void) | undefined;
+          Object.defineProperty(HTMLImageElement.prototype,"src",{
+            ...descriptor,
+            set(this: HTMLImageElement,value:string) {
+              if (!captured && value.startsWith("blob:") && !this.isConnected && this.onload) {
+                captured = true;
+                const onload = this.onload, onerror = this.onerror;
+                this.onload = event => {
+                  ready = true;
+                  release = fail => {
+                    if (fail) onerror?.call(this,new Event("error"));
+                    else onload.call(this,event);
+                  };
+                };
+              }
+              descriptor.set!.call(this,value);
+            },
+          });
+          return {
+            ready:()=>ready,
+            release:(fail:boolean)=>{if(!release)throw Error("Cover gate not ready");release(fail);},
+            restore:()=>Object.defineProperty(HTMLImageElement.prototype,"src",descriptor),
+          };
+        });
+        try {
+          await refresh.click();
+          await expect.poll(()=>gate.evaluate(x=>x.ready())).toBe(true);
+          if (outcome === "pagehide") {
+            await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
+            await expect(preview).toHaveCount(0);
+            await gate.evaluate(x=>x.release(false));
+            await page.waitForTimeout(350);
+            await expect(preview).toHaveCount(0);
+            await refresh.click();
+            await expect(media).toHaveAttribute("src",/^blob:/);
+          } else {
+            const before = await media.elementHandle();
+            if (!before) throw Error("No previous preview");
+            await refresh.click();
+            await expect.poll(()=>before.evaluate(el=>el.isConnected)).toBe(false);
+            await before.dispose();
+            await expect(media).toHaveAttribute("src",/^blob:/);
+            await media.scrollIntoViewIfNeeded();
+            const newest = await media.elementHandle();
+            if (!newest) throw Error("No newest preview");
+            try {
+              await media.evaluate(async (el:HTMLMediaElement)=>{
+                el.muted=true;
+                el.playbackRate=0.5;
+                await el.play();
+              });
+              await expect.poll(()=>media.evaluate((el:HTMLMediaElement)=>el.currentTime)).toBeGreaterThan(0.05);
+              await gate.evaluate((x,fail)=>x.release(fail),outcome==="error");
+              // Let the actual image callback and asynchronous job build
+              // settle, while the later preview continues playing.
+              await page.waitForTimeout(350);
+              expect(await newest.evaluate(el=>({connected:el.isConnected,paused:(el as HTMLMediaElement).paused,time:(el as HTMLMediaElement).currentTime}))).toMatchObject({connected:true,paused:false});
+              expect(await newest.evaluate(el=>(el as HTMLMediaElement).currentTime)).toBeGreaterThan(0.1);
+              await expect(page.getByText("画像を読み込めません。",{exact:true})).toHaveCount(0);
+            } finally {
+              await newest.dispose();
+              await media.evaluate((el:HTMLMediaElement)=>el.pause());
+            }
+          }
+        } finally {
+          await gate.evaluate(x=>x.restore());
+          await gate.dispose();
+        }
+      }
+    }
     const available = await page.evaluate(
       (toolMode) =>
         (toolMode === "all-versions" &&
