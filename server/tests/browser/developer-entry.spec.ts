@@ -242,12 +242,30 @@ for (const scenario of [
         await previous.dispose();
       }
       await expect(media).toHaveAttribute("src", /^blob:/);
-      await media.evaluate(async (el: HTMLMediaElement) => {
-        el.muted = true;
-        await el.play();
-      });
-      await expect.poll(() => media.evaluate((el: HTMLMediaElement) => el.currentTime)).toBeGreaterThan(0.05);
-      await media.evaluate((el: HTMLMediaElement) => el.pause());
+      // In the mobile WebKit trace, the video controls were below the viewport.
+      // Reproduce a user actually scrolling to the controls before playback.
+      await media.scrollIntoViewIfNeeded();
+      await expect(media).toBeInViewport();
+      try {
+        await media.evaluate(async (el: HTMLMediaElement) => {
+          el.muted = true;
+          await el.play();
+        });
+        await expect.poll(() => media.evaluate((el: HTMLMediaElement) => el.currentTime)).toBeGreaterThan(0.05);
+      } catch (error) {
+        const state = await media.evaluate((el: HTMLMediaElement) => ({
+          currentTime: el.currentTime, duration: el.duration,
+          paused: el.paused, seeking: el.seeking, ended: el.ended,
+          readyState: el.readyState, networkState: el.networkState,
+          error: el.error?.message, hasSrc: !!el.getAttribute("src"),
+          visibility: document.visibilityState,
+          rect: el.getBoundingClientRect().toJSON(), viewportHeight: innerHeight,
+        }));
+        console.log("Preview playback failure", mode, refresh, JSON.stringify(state));
+        throw error;
+      } finally {
+        await media.evaluate((el: HTMLMediaElement) => el.pause());
+      }
     }
     const available = await page.evaluate(
       (toolMode) =>
