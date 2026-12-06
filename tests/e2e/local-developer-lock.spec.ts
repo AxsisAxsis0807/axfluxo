@@ -20,10 +20,23 @@ test("entry, device setup, incorrect input, reload, both tools and manual relock
   await page
     .getByLabel("パスコードの確認", { exact: true })
     .fill("test-only-passcode");
-  await page.getByRole("button", { name: "設定してロック解除" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Developer Studio", exact: true }),
-  ).toBeVisible();
+  // Unlock deliberately performs a full navigation to the studio, including
+  // when the URL is already the studio URL. A heading may become visible in
+  // the old document while the gate's periodic storage check is still active.
+  // Observe the actual main-frame navigation before further interactions.
+  const unlockAndWait = async (name: string) => {
+    await Promise.all([
+      page.waitForEvent("framenavigated", {
+        predicate: frame => frame === page.mainFrame(),
+      }),
+      page.getByRole("button", { name, exact: true }).click(),
+    ]);
+    await page.waitForLoadState("load");
+    await expect(
+      page.getByRole("heading", { name: "Developer Studio", exact: true }),
+    ).toBeVisible();
+  };
+  await unlockAndWait("設定してロック解除");
   await page.getByRole("button", { name: "再ロック", exact: true }).click();
   await page.getByLabel("パスコード", { exact: true }).fill("incorrect");
   await page.getByRole("button", { name: "ロック解除", exact: true }).click();
@@ -38,11 +51,12 @@ test("entry, device setup, incorrect input, reload, both tools and manual relock
   await page
     .getByLabel("パスコード", { exact: true })
     .fill("test-only-passcode");
-  await page.getByRole("button", { name: "ロック解除", exact: true }).click();
+  await unlockAndWait("ロック解除");
+  // A separate real reload must still preserve the unlocked session.
+  await page.reload();
   await expect(
     page.getByRole("heading", { name: "Developer Studio", exact: true }),
   ).toBeVisible();
-  await page.reload();
   for (const name of ["All Versions Video Maker", "FNF Showcase Maker"]) {
     await page.getByRole("link", { name, exact: true }).click();
     await expect(
