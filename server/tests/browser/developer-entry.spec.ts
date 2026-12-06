@@ -246,6 +246,16 @@ for (const scenario of [
       // Reproduce a user actually scrolling to the controls before playback.
       await media.scrollIntoViewIfNeeded();
       await expect(media).toBeInViewport();
+      const observed = await media.evaluateHandle((el: HTMLMediaElement) => {
+        const events: object[] = [];
+        const names = ["loadstart","loadedmetadata","loadeddata","canplay","play","playing","pause","seeking","seeked","waiting","stalled","suspend","timeupdate","error","emptied","ended"];
+        const record = (e: Event) => events.push({
+          event:e.type, time:el.currentTime, ready:el.readyState,
+          paused:el.paused, seeking:el.seeking, at:performance.now(),
+        });
+        for (const name of names) el.addEventListener(name,record);
+        return {events, stop:()=>{for(const name of names)el.removeEventListener(name,record);}};
+      });
       try {
         await media.evaluate(async (el: HTMLMediaElement) => {
           el.muted = true;
@@ -262,8 +272,50 @@ for (const scenario of [
           rect: el.getBoundingClientRect().toJSON(), viewportHeight: innerHeight,
         }));
         console.log("Preview playback failure", mode, refresh, JSON.stringify(state));
+        console.log("Preview playback events", JSON.stringify(await observed.evaluate(probe=>probe.events)));
+        // Diagnostic control only: use the identical Blob URL in a plain
+        // video element, without AxFluxo drawing or metadata handlers.
+        // Never replace or suppress the original failed product assertion.
+        if (mode === "fnf-showcase") {
+          try {
+            const comparison = await media.evaluate(async (el: HTMLMediaElement) => {
+              const url = el.getAttribute("src")!;
+              el.pause();
+              const probe = document.createElement("video");
+              probe.muted = true; probe.playsInline = true; probe.controls = true;
+              probe.style.cssText = "position:fixed;top:0;left:0;width:160px;height:90px;z-index:99999";
+              document.body.append(probe);
+              const events: string[] = [];
+              for(const name of ["loadedmetadata","loadeddata","playing","pause","seeking","seeked","waiting","stalled","error","timeupdate"])
+                probe.addEventListener(name,()=>events.push(name+":"+probe.currentTime));
+              const sleep = (ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
+              const result = [];
+              try {
+                for(const seekZero of [false,true]) {
+                  probe.pause();probe.removeAttribute("src");probe.load();
+                  const start = events.length;
+                  probe.onloadedmetadata = seekZero ? ()=>{probe.currentTime=0;} : null;
+                  probe.src = url;
+                  const play = probe.play().then(()=>"resolved",e=>String(e));
+                  const outcome = await Promise.race([play,sleep(2000).then(()=>"timeout")]);
+                  const deadline=performance.now()+2000;
+                  while(probe.currentTime<=0.05 && performance.now()<deadline) await sleep(50);
+                  result.push({seekZero,outcome,time:probe.currentTime,ready:probe.readyState,paused:probe.paused,seeking:probe.seeking,error:probe.error?.message,events:events.slice(start)});
+                }
+                return result;
+              } finally {
+                probe.pause();probe.removeAttribute("src");probe.load();probe.remove();
+              }
+            });
+            console.log("Native same-blob playback controls", JSON.stringify(comparison));
+          } catch (diagnosticError) {
+            console.log("Native playback diagnostic failed", String(diagnosticError));
+          }
+        }
         throw error;
       } finally {
+        await observed.evaluate(probe=>probe.stop());
+        await observed.dispose();
         await media.evaluate((el: HTMLMediaElement) => el.pause());
       }
     }
