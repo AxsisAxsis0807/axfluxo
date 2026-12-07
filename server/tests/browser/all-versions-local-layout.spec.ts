@@ -718,3 +718,96 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
     });
   }
 });
+
+
+test("reference fonts share one stalled load, detach 100 cancelled previews and allocate artwork only after fonts", async ({ page }) => {
+  test.setTimeout(60_000);
+  const bundle = await build({
+    stdin: {
+      resolveDir: resolve("."),
+      contents: `
+        import { buildLocalJobs } from './src/services/video/local-project';
+        const original = document.createElement.bind(document);
+        let canvases = 0;
+        document.createElement = (tag, options) => {
+          if (tag.toLowerCase() === 'canvas') canvases++;
+          return original(tag, options);
+        };
+        const project = {
+          mode:'all-versions', cover:'', names:'Reference',
+          ranges:[], sources:[{id:'one',file:new File([], 'sound.wav'),
+            url:'unused',start:0,end:2,duration:2,markers:''}],
+        };
+        let reservation, state;
+        window.startReferenceBurst = async () => {
+          state = 'pending';
+          reservation = buildLocalJobs(project).then(
+            jobs => { state = 'ready'; return jobs; },
+            error => { state = error.message; return []; },
+          );
+          const waits = [];
+          for (let i=0;i<100;i++) {
+            const control = new AbortController();
+            waits.push(buildLocalJobs(project, control.signal).then(
+              () => 'unexpected success', error => error.name,
+            ));
+            control.abort();
+          }
+          const cancelled = await Promise.all(waits);
+          return {cancelled:cancelled.filter(x=>x==='AbortError').length, canvases, state};
+        };
+        window.referenceState = () => ({state,canvases});
+        window.finishReferenceReservation = async () => {
+          const jobs = await reservation;
+          const job = jobs[0];
+          if (!job) return {state,canvases};
+          const canvas = original('canvas');
+          canvas.width=job.width; canvas.height=job.height;
+          const ctx=canvas.getContext('2d');
+          job.draw(ctx,original('video'),1);
+          return {state,canvases,dimensions:[job.width,job.height],
+            fonts:Array.from(document.fonts).filter(f=>['AxFluxoAleo','AxFluxoClock'].includes(f.family.replaceAll('"',''))).length};
+        };
+      `,
+    },
+    bundle:true,write:false,platform:"browser",
+    define:{"process.env.NEXT_PUBLIC_BASE_PATH":'""'},
+  });
+  const url = "https://reference-font-burst.test";
+  let hold = true, requests = 0;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route(url + "/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    const font = /^\\/fonts\\/(Aleo\\.ttf|ReferenceClock\\.ttf)$/.exec(path);
+    if (font) {
+      requests++;
+      if (hold) await gate;
+      return route.fulfill({path:resolve("public/fonts",font[1]),contentType:"font/ttf"});
+    }
+    if (path === "/" + REFERENCE_BACKGROUND)
+      return route.fulfill({path:"public/" + REFERENCE_BACKGROUND,contentType:"image/webp"});
+    return route.fulfill({contentType:"text/html",body:"<html></html>"});
+  });
+  await page.goto(url);
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  try {
+    const burst = await page.evaluate(() => (window as unknown as {
+      startReferenceBurst:()=>Promise<unknown>;
+    }).startReferenceBurst());
+    expect(burst).toEqual({cancelled:100,canvases:0,state:"pending"});
+    await expect.poll(()=>requests).toBe(2);
+    expect(await page.evaluate(()=>(window as unknown as {
+      referenceState:()=>unknown;
+    }).referenceState())).toEqual({state:"pending",canvases:0});
+  } finally {
+    hold=false;
+    release();
+  }
+  expect(await page.evaluate(()=>(window as unknown as {
+    finishReferenceReservation:()=>Promise<unknown>;
+  }).finishReferenceReservation())).toEqual({
+    state:"ready",canvases:2,dimensions:[1920,1080],fonts:2,
+  });
+  expect(requests).toBe(2);
+});
