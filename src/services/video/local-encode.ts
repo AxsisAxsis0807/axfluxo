@@ -38,24 +38,38 @@ export function audioFadeGain(
     ? Math.max(0, Math.min(1, remainingSeconds / fadeSeconds))
     : 1;
 }
-export function imageForEncode(url: string): Promise<HTMLImageElement> {
+export function imageForEncode(url: string, signal?: AbortSignal): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
     const image = new Image();
     image.crossOrigin = "anonymous";
-    const timer = setTimeout(() => {
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timer);
       image.onload = null;
       image.onerror = null;
-      reject(Error("画像の読み込みがタイムアウトしました。"));
-    }, 30000);
+      signal?.removeEventListener("abort", abort);
+    };
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      // Detach this private image, never revoke the caller-owned Blob URL.
+      image.removeAttribute("src");
+      reject(error);
+    };
+    const abort = () => fail(signal?.reason);
+    const timer = setTimeout(() => fail(Error("画像の読み込みがタイムアウトしました。")), 30000);
     image.onload = () => {
-      clearTimeout(timer);
+      if (settled) return;
+      settled = true;
+      cleanup();
       resolve(image);
     };
-    image.onerror = () => {
-      clearTimeout(timer);
-      reject(Error("画像を読み込めません。"));
-    };
-    image.src = url;
+    image.onerror = () => fail(Error("画像を読み込めません。"));
+    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) { abort(); return; }
+    try { image.src = url; } catch (error) { fail(error); }
   });
 }
 export const TIMED_MP4_UNAVAILABLE =
