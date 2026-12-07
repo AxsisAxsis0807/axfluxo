@@ -329,12 +329,14 @@ for (const scenario of [
         const gate = await page.evaluateHandle(() => {
           const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,"src")!;
           let captured = false, ready = false;
+          let held: HTMLImageElement | undefined;
           let release: ((fail:boolean)=>void) | undefined;
           Object.defineProperty(HTMLImageElement.prototype,"src",{
             ...descriptor,
             set(this: HTMLImageElement,value:string) {
               if (!captured && value.startsWith("blob:") && !this.isConnected && this.onload) {
                 captured = true;
+                held = this;
                 const onload = this.onload, onerror = this.onerror;
                 this.onload = event => {
                   ready = true;
@@ -349,6 +351,7 @@ for (const scenario of [
           });
           return {
             ready:()=>ready,
+            cleaned:()=>!!held && !held.hasAttribute("src") && held.onload === null && held.onerror === null,
             release:(fail:boolean)=>{if(!release)throw Error("Cover gate not ready");release(fail);},
             restore:()=>Object.defineProperty(HTMLImageElement.prototype,"src",descriptor),
           };
@@ -359,6 +362,7 @@ for (const scenario of [
           if (outcome === "pagehide") {
             await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
             await expect(preview).toHaveCount(0);
+            await expect.poll(()=>gate.evaluate(x=>x.cleaned())).toBe(true);
             await gate.evaluate(x=>x.release(false));
             await page.waitForTimeout(350);
             await expect(preview).toHaveCount(0);
@@ -368,6 +372,7 @@ for (const scenario of [
             const before = await media.elementHandle();
             if (!before) throw Error("No previous preview");
             await refresh.click();
+            await expect.poll(()=>gate.evaluate(x=>x.cleaned())).toBe(true);
             await expect.poll(()=>before.evaluate(el=>el.isConnected)).toBe(false);
             await before.dispose();
             await expect(media).toHaveAttribute("src",/^blob:/);
@@ -398,6 +403,40 @@ for (const scenario of [
           await gate.dispose();
         }
       }
+      // A burst of updates must leave at most one active private cover image
+      // immediately, without waiting for the 30-second image timeout or GC.
+      const previous = await media.elementHandle();
+      if (!previous) throw Error("No previous preview for burst");
+      const burst = await refresh.evaluate((button: HTMLButtonElement) => {
+        const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
+        const images: HTMLImageElement[] = [];
+        Object.defineProperty(HTMLImageElement.prototype, "src", {
+          ...descriptor,
+          set(this: HTMLImageElement, value: string) {
+            if (value.startsWith("blob:") && !this.isConnected && this.onload) images.push(this);
+            descriptor.set!.call(this, value);
+          },
+        });
+        try {
+          for (let i=0; i<100; i++) button.click();
+          return {
+            total: images.length,
+            cleaned: images.slice(0,-1).filter(image => !image.hasAttribute("src") && image.onload === null && image.onerror === null).length,
+            latestActive: !!images.at(-1)?.getAttribute("src") && !!images.at(-1)?.onload,
+          };
+        } finally {
+          Object.defineProperty(HTMLImageElement.prototype, "src", descriptor);
+        }
+      });
+      expect(burst).toEqual({total:100, cleaned:99, latestActive:true});
+      await expect.poll(()=>previous.evaluate(el=>el.isConnected)).toBe(false);
+      await previous.dispose();
+      await expect(media).toHaveAttribute("src", /^blob:/);
+      await media.scrollIntoViewIfNeeded();
+      await media.evaluate(async (el:HTMLMediaElement)=>{el.muted=true;await el.play();});
+      await expect.poll(()=>media.evaluate((el:HTMLMediaElement)=>el.currentTime)).toBeGreaterThan(0.05);
+      await media.evaluate((el:HTMLMediaElement)=>el.pause());
+      console.log("Preview image burst: 99 of 100 obsolete images detached synchronously; latest played");
     }
     const available = await page.evaluate(
       (toolMode) =>
