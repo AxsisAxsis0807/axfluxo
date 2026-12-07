@@ -140,9 +140,15 @@ export default function LocalVideoTool({
   ), ...(fnf ? [ranges, username, scaleFactor, cropTop, cropBottom] : [])]);
   const currentPreviewKey = useRef(key);
   const previewGeneration = useRef(0);
+  const pendingPreview = useRef<AbortController | null>(null);
   // This is a mutable request counter, not a DOM ref. Cleanup must invalidate
   // the latest generation, rather than a value captured when mounting.
-  const invalidatePreview = useCallback(() => { previewGeneration.current++; }, []);
+  const invalidatePreview = useCallback(() => {
+    previewGeneration.current++;
+    const previous = pendingPreview.current;
+    pendingPreview.current = null;
+    previous?.abort();
+  }, []);
   // A committed edit invalidates pending requests even if the user later
   // returns to the original settings. Existing FNF display behavior is retained.
   useLayoutEffect(() => {
@@ -198,7 +204,7 @@ export default function LocalVideoTool({
   }
   async function select(files: File[]) {
     if (!files.length) return;
-    previewGeneration.current++;
+    invalidatePreview();
     setLoading(true);
     setError("");
     try {
@@ -215,7 +221,7 @@ export default function LocalVideoTool({
         .map((source) => source.id);
       // Only the first short/small source auto-opens, never multiple decoders.
       // Long videos remain opt-in; All Versions uses audio-only playback.
-      previewGeneration.current++;
+      invalidatePreview();
       setActivePreviewId(lightweight[0] ?? null);
       setPreviewJobs([]);
       setAnalysisEnabledIds((old) => [
@@ -300,7 +306,7 @@ export default function LocalVideoTool({
       );
     }
   }
-  async function prepare(): Promise<LocalEncodeJob[]> {
+  async function prepare(signal?: AbortSignal): Promise<LocalEncodeJob[]> {
     if (!isUnlocked(sessionStorage))
       throw Error("簡易ロックを解除してください。");
     const snapshot = projectData();
@@ -310,7 +316,7 @@ export default function LocalVideoTool({
         void timeline;
         return source;
       }),
-    });
+    }, signal);
   }
   useEffect(() => {
     const control = new AbortController();
@@ -435,7 +441,7 @@ export default function LocalVideoTool({
           ) : (
             <button
               onClick={() => {
-                previewGeneration.current++;
+                invalidatePreview();
                 setPreviewJobs([]);
                 setActivePreviewId(s.id);
               }}
@@ -551,7 +557,7 @@ export default function LocalVideoTool({
         <label>
           レイアウト
           <select value={layout} onChange={(event) => {
-            previewGeneration.current++;
+            invalidatePreview();
             setLayout(event.target.value === "provisional-v1" ? "provisional-v1" : "reference-pasa-v1");
             setPreviewJobs([]);
           }}>
@@ -750,11 +756,14 @@ export default function LocalVideoTool({
       <button
         disabled={loading || !sources.length}
         onClick={() => {
-          const generation = ++previewGeneration.current;
-          const isCurrent = () => active.current &&
+          invalidatePreview();
+          const control = new AbortController();
+          pendingPreview.current = control;
+          const generation = previewGeneration.current;
+          const isCurrent = () => active.current && !control.signal.aborted &&
             previewGeneration.current === generation && currentPreviewKey.current === key;
           setActivePreviewId(null);
-          void prepare()
+          void prepare(control.signal)
             .then((jobs) => {
               if (!isCurrent()) return;
               setPreviewKey(key);
@@ -764,6 +773,8 @@ export default function LocalVideoTool({
             .catch((e: unknown) => {
               if (!isCurrent()) return;
               setError(e instanceof Error ? e.message : "プレビューを準備できません。");
+            }).finally(() => {
+              if (pendingPreview.current === control) pendingPreview.current = null;
             });
         }}
       >
@@ -793,7 +804,7 @@ export default function LocalVideoTool({
       )}
       <p role="status">{localProjectIssue(projectData())}</p>
       <LocalExport
-        prepare={prepare}
+        prepare={() => prepare()}
         disabled={loading}
         rest={rest}
         onRestChange={setRest}
