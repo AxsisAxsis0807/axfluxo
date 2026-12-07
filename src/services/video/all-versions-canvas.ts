@@ -46,7 +46,13 @@ export async function referenceArtwork(
   width: number,
   height: number,
   includeCover = true,
+  signal?: AbortSignal,
 ) {
+  signal?.throwIfAborted();
+  const fallback = cover ? undefined : await imageForEncode(
+    `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/${REFERENCE_BACKGROUND}`, signal,
+  );
+  signal?.throwIfAborted();
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -70,9 +76,7 @@ export async function referenceArtwork(
       cover.naturalHeight,
       includeCover,
     );
-  } else {
-    const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-    const fallback = await imageForEncode(`${basePath}/${REFERENCE_BACKGROUND}`);
+  } else if (fallback) {
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(fallback, 0, 0, width, height);
   }
@@ -80,7 +84,8 @@ export async function referenceArtwork(
 }
 
 let referenceFonts: Promise<void> | undefined;
-export async function loadReferenceFonts(labels: readonly string[]) {
+export async function loadReferenceFonts(labels: readonly string[], signal?: AbortSignal) {
+  signal?.throwIfAborted();
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
   referenceFonts ??= Promise.all([
     new FontFace("AxFluxoAleo", `url(${basePath}/fonts/Aleo.ttf)`).load(),
@@ -103,10 +108,24 @@ export async function loadReferenceFonts(labels: readonly string[]) {
       ),
     )
     .join("");
-  await Promise.all([
+  const work = Promise.all([
     referenceFonts,
     japanese && document.fonts.load('400 16px "Ax Noto"', japanese),
   ]);
+  if (!signal) { await work; return; }
+  // The font cache is shared with exports. Cancel only this consumer's wait,
+  // not the underlying native/shared font loading.
+  await new Promise<void>((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener("abort", abort);
+    const abort = () => { cleanup(); reject(signal.reason); };
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) abort();
+    void work.then(
+      () => { cleanup(); resolve(); },
+      error => { cleanup(); reject(error); },
+    );
+  });
+  signal.throwIfAborted();
 }
 
 export function referenceCanvasTitle(labels: readonly string[]) {
