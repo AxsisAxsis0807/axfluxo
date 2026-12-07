@@ -720,7 +720,7 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
 });
 
 
-test("reference fonts share one stalled load, detach 100 cancelled previews and allocate artwork only after fonts", async ({ page }) => {
+for (const withCover of [false, true]) test(`reference fonts share one stalled load, detach 100 cancelled previews and allocate artwork only after fonts${withCover ? " with decoded cover images" : ""}`, async ({ page }) => {
   test.setTimeout(60_000);
   const bundle = await build({
     stdin: {
@@ -728,10 +728,11 @@ test("reference fonts share one stalled load, detach 100 cancelled previews and 
       contents: `
         import { buildLocalJobs } from './src/services/video/local-project';
         const original = document.createElement.bind(document);
-        let canvases = 0;
+        const canvases = [];
         document.createElement = (tag, options) => {
-          if (tag.toLowerCase() === 'canvas') canvases++;
-          return original(tag, options);
+          const element = original(tag, options);
+          if (tag.toLowerCase() === 'canvas') canvases.push(element);
+          return element;
         };
         const project = {
           mode:'all-versions', cover:'', names:'Reference',
@@ -739,33 +740,60 @@ test("reference fonts share one stalled load, detach 100 cancelled previews and 
             url:'unused',start:0,end:2,duration:2,markers:''}],
         };
         let reservation, state;
-        window.startReferenceBurst = async () => {
+        window.startReferenceBurst = async (withCover) => {
           state = 'pending';
+          if (withCover) project.cover = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/Yp8AAAAASUVORK5CYII=';
+          let loaded = 0;
+          let allLoaded;
+          const decoded = new Promise(resolve => { allLoaded = resolve; });
+          const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+          if (withCover) Object.defineProperty(HTMLImageElement.prototype, 'src', {
+            ...descriptor,
+            set(value) {
+              if (value === project.cover && this.onload) {
+                const onload = this.onload;
+                this.onload = event => {
+                  onload.call(this, event);
+                  if (++loaded === 101) allLoaded();
+                };
+              }
+              descriptor.set.call(this, value);
+            },
+          });
           reservation = buildLocalJobs(project).then(
             jobs => { state = 'ready'; return jobs; },
             error => { state = error.message; return []; },
           );
           const waits = [];
+          const controls = [];
           for (let i=0;i<100;i++) {
             const control = new AbortController();
             waits.push(buildLocalJobs(project, control.signal).then(
               () => 'unexpected success', error => error.name,
             ));
-            control.abort();
+            controls.push(control);
+            if (!withCover) control.abort();
           }
-          const cancelled = await Promise.all(waits);
-          return {cancelled:cancelled.filter(x=>x==='AbortError').length, canvases, state};
+          try {
+            if (withCover) await decoded;
+            for (const control of controls) control.abort();
+            const cancelled = await Promise.all(waits);
+            return {cancelled:cancelled.filter(x=>x==='AbortError').length, canvases:canvases.length, state, loaded};
+          } finally {
+            Object.defineProperty(HTMLImageElement.prototype, 'src', descriptor);
+          }
         };
-        window.referenceState = () => ({state,canvases});
+        window.referenceState = () => ({state,canvases:canvases.length});
+        const withCoverScratch = () => project.cover ? canvases.filter(c=>c.width===0 && c.height===0).length : 0;
         window.finishReferenceReservation = async () => {
           const jobs = await reservation;
           const job = jobs[0];
-          if (!job) return {state,canvases};
+          if (!job) return {state,canvases:canvases.length};
           const canvas = original('canvas');
           canvas.width=job.width; canvas.height=job.height;
           const ctx=canvas.getContext('2d');
           job.draw(ctx,original('video'),1);
-          return {state,canvases,dimensions:[job.width,job.height],
+          return {state,canvases:canvases.length, scratchReleased:withCoverScratch(), dimensions:[job.width,job.height],
             fonts:Array.from(document.fonts).filter(f=>['AxFluxoAleo','AxFluxoClock'].includes(f.family.replaceAll('"',''))).length};
         };
       `,
@@ -792,10 +820,10 @@ test("reference fonts share one stalled load, detach 100 cancelled previews and 
   await page.goto(url);
   await page.addScriptTag({content:bundle.outputFiles[0].text});
   try {
-    const burst = await page.evaluate(() => (window as unknown as {
-      startReferenceBurst:()=>Promise<unknown>;
-    }).startReferenceBurst());
-    expect(burst).toEqual({cancelled:100,canvases:0,state:"pending"});
+    const burst = await page.evaluate(cover => (window as unknown as {
+      startReferenceBurst:(cover:boolean)=>Promise<unknown>;
+    }).startReferenceBurst(cover), withCover);
+    expect(burst).toEqual({cancelled:100,canvases:0,state:"pending",loaded:withCover ? 101 : 0});
     await expect.poll(()=>requests).toBe(2);
     expect(await page.evaluate(()=>(window as unknown as {
       referenceState:()=>unknown;
@@ -807,7 +835,7 @@ test("reference fonts share one stalled load, detach 100 cancelled previews and 
   expect(await page.evaluate(()=>(window as unknown as {
     finishReferenceReservation:()=>Promise<unknown>;
   }).finishReferenceReservation())).toEqual({
-    state:"ready",canvases:2,dimensions:[1920,1080],fonts:2,
+    state:"ready",canvases:withCover ? 3 : 2,scratchReleased:withCover ? 1 : 0,dimensions:[1920,1080],fonts:2,
   });
   expect(requests).toBe(2);
 });
