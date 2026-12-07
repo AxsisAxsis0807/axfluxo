@@ -749,3 +749,73 @@ test("Arimo outage does not block a full-mix-only reservation or a completed FNF
   expect((await inventory(page))[2]).toHaveLength(2);
   expect(arimoRequests).toBe(0);
 });
+
+
+test("composition refresh respects a manual output selection made while the cover is pending", async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page);
+  await page.goto("https://recovery.test/all");
+  await page.getByLabel("端末の素材", { exact: true }).setInputFiles({
+    name:"one.mp3",mimeType:"audio/mpeg",buffer:await readFile(mp3),
+  });
+  await page.getByLabel("曲名",{exact:true}).fill("Mix");
+  await page.getByLabel("カバー画像").setInputFiles({
+    name:"cover.png",mimeType:"image/png",
+    buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/Yp8AAAAASUVORK5CYII=","base64"),
+  });
+  await page.getByLabel("バージョン名（改行区切り）").fill("(Normal)");
+  await page.getByLabel("縦型終了時間").fill("0:01");
+  const refresh = page.getByRole("button",{name:"合成プレビューを更新"});
+  const output = page.getByLabel("プレビューする出力");
+  const preview = page.getByRole("region",{name:"合成プレビュー"});
+  const media = preview.locator("audio");
+  await refresh.click();
+  // Preserve the established default portrait selection on first refresh.
+  await expect(output).toHaveValue("1");
+  const gate = await page.evaluateHandle(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,"src")!;
+    let captured=false;
+    let release: (()=>void) | undefined;
+    Object.defineProperty(HTMLImageElement.prototype,"src",{
+      ...descriptor,
+      set(this:HTMLImageElement,value:string) {
+        if (!captured && value.startsWith("blob:") && !this.isConnected && this.onload) {
+          captured=true;
+          const callback=this.onload;
+          this.onload=event=>{release=()=>callback.call(this,event);};
+        }
+        descriptor.set!.call(this,value);
+      },
+    });
+    return {
+      ready:()=>!!release,
+      release:()=>{if(!release)throw Error("cover not ready");release();},
+      restore:()=>Object.defineProperty(HTMLImageElement.prototype,"src",descriptor),
+    };
+  });
+  try {
+    await refresh.click();
+    await expect.poll(()=>gate.evaluate(x=>x.ready())).toBe(true);
+    await output.selectOption("0");
+    await expect(output).toHaveValue("0");
+    await expect(media).toHaveAttribute("src",/^blob:/);
+    const previous=await media.elementHandle();
+    if(!previous)throw Error("No selected full-mix preview");
+    try {
+      await gate.evaluate(x=>x.release());
+      await expect.poll(()=>previous.evaluate(el=>el.isConnected)).toBe(false);
+    } finally {
+      await previous.dispose();
+    }
+    await expect(output).toHaveValue("0");
+    await expect(preview.locator("canvas")).toHaveAttribute("width","1920");
+    await expect(media).toHaveAttribute("src",/^blob:/);
+    await media.scrollIntoViewIfNeeded();
+    await media.evaluate(async (el:HTMLMediaElement)=>{el.muted=true;await el.play();});
+    await expect.poll(()=>media.evaluate((el:HTMLMediaElement)=>el.currentTime)).toBeGreaterThan(0.05);
+    await media.evaluate((el:HTMLMediaElement)=>el.pause());
+  } finally {
+    await gate.evaluate(x=>x.restore());
+    await gate.dispose();
+  }
+});
