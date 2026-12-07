@@ -141,12 +141,14 @@ export default function LocalVideoTool({
   const currentPreviewKey = useRef(key);
   const previewGeneration = useRef(0);
   const pendingPreview = useRef<AbortController | null>(null);
+  const pendingSelection = useRef<{ control: AbortController; filename: string } | null>(null);
   // This is a mutable request counter, not a DOM ref. Cleanup must invalidate
   // the latest generation, rather than a value captured when mounting.
   const invalidatePreview = useCallback(() => {
     previewGeneration.current++;
     const previous = pendingPreview.current;
     pendingPreview.current = null;
+    pendingSelection.current = null;
     previous?.abort();
   }, []);
   // A committed edit invalidates pending requests even if the user later
@@ -767,14 +769,25 @@ export default function LocalVideoTool({
             .then((jobs) => {
               if (!isCurrent()) return;
               setPreviewKey(key);
-              if (!fnf) setPreviewIndex(hasShowcase && portraits.length ? 1 : 0);
+              if (!fnf) {
+                // Preserve a user's explicit selection made while this refresh
+                // was pending. Match by output identity, not a stale index.
+                const selection = pendingSelection.current;
+                const selected = selection?.control === control
+                  ? jobs.findIndex(job => job.filename === selection.filename)
+                  : -1;
+                setPreviewIndex(selected >= 0 ? selected : hasShowcase && portraits.length ? 1 : 0);
+              }
               setPreviewJobs(jobs);
             })
             .catch((e: unknown) => {
               if (!isCurrent()) return;
               setError(e instanceof Error ? e.message : "プレビューを準備できません。");
             }).finally(() => {
-              if (pendingPreview.current === control) pendingPreview.current = null;
+              if (pendingPreview.current === control) {
+                pendingPreview.current = null;
+                pendingSelection.current = null;
+              }
             });
         }}
       >
@@ -786,7 +799,14 @@ export default function LocalVideoTool({
             プレビューする出力
             <select
               value={Math.min(previewIndex, previewJobs.length - 1)}
-              onChange={(e) => setPreviewIndex(Number(e.target.value))}
+              onChange={(e) => {
+                const index = Number(e.target.value);
+                const control = pendingPreview.current;
+                const selected = previewJobs[index];
+                if (control && selected && !fnf)
+                  pendingSelection.current = { control, filename: selected.filename };
+                setPreviewIndex(index);
+              }}
             >
               {previewJobs.map((job, i) => (
                 <option key={i} value={i}>
