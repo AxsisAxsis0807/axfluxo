@@ -213,8 +213,10 @@ async function createLocalJobs(
   const height = 1080;
   const reference = project.layout !== "provisional-v1";
   if (!reference && !image) throw Error("カバー画像を選択してください。");
-  const artwork = reference ? await referenceArtwork(image, width, height, true, signal) : null;
+  // Do not allocate a full-size artwork canvas for a request waiting on fonts.
   if (reference) await loadReferenceFonts(labels, signal);
+  signal?.throwIfAborted();
+  const artwork = reference ? await referenceArtwork(image, width, height, true, signal) : null;
   signal?.throwIfAborted();
   const drawTitle = referenceCanvasTitle(labels);
   const versions = intervals.map(({ start, end }) => ({
