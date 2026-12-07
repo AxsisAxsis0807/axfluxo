@@ -124,7 +124,9 @@ function line(
 }
 async function createLocalJobs(
   project: LocalProjectData,
+  signal?: AbortSignal,
 ): Promise<LocalEncodeJob[]> {
+  signal?.throwIfAborted();
   const {
     sources,
     names,
@@ -205,13 +207,15 @@ async function createLocalJobs(
     throw Error(
       `名前をversion数（${intervals.length}）と同じ行数で入力してください。複数のVersion名にはVersion境界の設定が必要です。`,
     );
-  const image = cover ? await imageForEncode(cover) : null;
+  const image = cover ? await imageForEncode(cover, signal) : null;
+  signal?.throwIfAborted();
   const width = 1920;
   const height = 1080;
   const reference = project.layout !== "provisional-v1";
   if (!reference && !image) throw Error("カバー画像を選択してください。");
-  const artwork = reference ? await referenceArtwork(image, width, height) : null;
-  if (reference) await loadReferenceFonts(labels);
+  const artwork = reference ? await referenceArtwork(image, width, height, true, signal) : null;
+  if (reference) await loadReferenceFonts(labels, signal);
+  signal?.throwIfAborted();
   const drawTitle = referenceCanvasTitle(labels);
   const versions = intervals.map(({ start, end }) => ({
     startFrame: Math.round(start * 60),
@@ -283,8 +287,9 @@ async function createLocalJobs(
   const makeShowcase = settings && image && needsShowcase
     ? settings.version === 2
       ? deferredV4Showcase(image, settings.title.trim(), settings.individual)
-      : await musicShowcase(image, settings.title.trim(), settings.individual)
+      : await musicShowcase(image, settings.title.trim(), settings.individual, false, signal)
     : undefined;
+  signal?.throwIfAborted();
   if (project.short && image) {
     const short = project.short;
     const source = sources.find((item) => item.id === short.sourceId);
@@ -321,7 +326,9 @@ async function createLocalJobs(
 
 export async function buildLocalJobs(
   value: LocalProjectData,
+  signal?: AbortSignal,
 ): Promise<LocalEncodeJob[]> {
+  signal?.throwIfAborted();
   const issue = localProjectIssue(value);
   if (issue) throw Error(issue);
   const project = {
@@ -335,7 +342,8 @@ export async function buildLocalJobs(
     sources: value.sources.map((s) => ({ ...s })),
     ranges: value.ranges.map((r) => ({ ...r })),
   };
-  const jobs = await createLocalJobs(project);
+  const jobs = await createLocalJobs(project, signal);
+  signal?.throwIfAborted();
   return jobs.map((job, index) => ({ ...job, recovery: { project, index } }));
 }
 
