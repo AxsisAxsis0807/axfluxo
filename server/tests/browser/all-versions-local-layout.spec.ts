@@ -779,11 +779,11 @@ test("reference fonts share one stalled load, detach 100 cancelled previews and 
   const gate = new Promise<void>(resolve => { release = resolve; });
   await page.route(url + "/**", async route => {
     const path = new URL(route.request().url()).pathname;
-    const font = /^\\/fonts\\/(Aleo\\.ttf|ReferenceClock\\.ttf)$/.exec(path);
-    if (font) {
+    const font = path.split("/").at(-1);
+    if (font && path === "/fonts/" + font && ["Aleo.ttf","ReferenceClock.ttf"].includes(font)) {
       requests++;
       if (hold) await gate;
-      return route.fulfill({path:resolve("public/fonts",font[1]),contentType:"font/ttf"});
+      return route.fulfill({path:resolve("public/fonts",font),contentType:"font/ttf"});
     }
     if (path === "/" + REFERENCE_BACKGROUND)
       return route.fulfill({path:"public/" + REFERENCE_BACKGROUND,contentType:"image/webp"});
