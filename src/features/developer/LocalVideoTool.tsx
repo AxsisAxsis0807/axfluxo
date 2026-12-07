@@ -135,13 +135,13 @@ export default function LocalVideoTool({
     [cropBottom, setCropBottom] = useState(0),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(false);
-  const key = JSON.stringify([mode, songTitle, names, layout, cover, portraits, individualSourceIds, shortTimes, sources.map(
+  const key = JSON.stringify([mode, songTitle, names, layout, cover, portraits, individual, individualSourceIds, shortTimes, sources.map(
     ({ id, start, end, markers }) => [id, start, end, markers],
   ), ...(fnf ? [ranges, username, scaleFactor, cropTop, cropBottom] : [])]);
   const currentPreviewKey = useRef(key);
   const previewGeneration = useRef(0);
   const pendingPreview = useRef<AbortController | null>(null);
-  const pendingSelection = useRef<{ control: AbortController; filename: string } | null>(null);
+  const pendingSelection = useRef<{ control: AbortController; recipeIndex: number } | null>(null);
   // This is a mutable request counter, not a DOM ref. Cleanup must invalidate
   // the latest generation, rather than a value captured when mounting.
   const invalidatePreview = useCallback(() => {
@@ -770,11 +770,12 @@ export default function LocalVideoTool({
               if (!isCurrent()) return;
               setPreviewKey(key);
               if (!fnf) {
-                // Preserve a user's explicit selection made while this refresh
-                // was pending. Match by output identity, not a stale index.
+                // The committed settings key and generation fence guarantee
+                // the same ordered recipe. Filenames are not unique across
+                // portrait and landscape jobs. Use the immutable recipe index.
                 const selection = pendingSelection.current;
                 const selected = selection?.control === control
-                  ? jobs.findIndex(job => job.filename === selection.filename)
+                  ? jobs.findIndex(job => job.recovery?.index === selection.recipeIndex)
                   : -1;
                 setPreviewIndex(selected >= 0 ? selected : hasShowcase && portraits.length ? 1 : 0);
               }
@@ -803,8 +804,8 @@ export default function LocalVideoTool({
                 const index = Number(e.target.value);
                 const control = pendingPreview.current;
                 const selected = previewJobs[index];
-                if (control && selected && !fnf)
-                  pendingSelection.current = { control, filename: selected.filename };
+                if (control && selected?.recovery && !fnf && previewKey === key)
+                  pendingSelection.current = { control, recipeIndex: selected.recovery.index };
                 setPreviewIndex(index);
               }}
             >
