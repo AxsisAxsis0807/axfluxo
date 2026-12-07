@@ -49,7 +49,11 @@ it("times out a stalled shared fetch, aborts its requests and rejects stale regi
 
 it("deduplicates Japanese native loads, detaches cancelled waiters and bounds unsettled character sets", async () => {
   const native: (() => void)[] = [];
-  const load = vi.fn((_font: string, _text: string) => new Promise<void>(resolve => { native.push(resolve); }));
+  const load = vi.fn((font: string, text: string) => new Promise<void>(resolve => {
+    expect(font).toBe('400 16px "Ax Noto"');
+    expect(text).not.toBe("");
+    native.push(resolve);
+  }));
   vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([1]))));
   vi.stubGlobal("document", { fonts: { add: vi.fn(), load } });
   const { loadReferenceFonts } = await import("../../src/services/video/all-versions-canvas");
