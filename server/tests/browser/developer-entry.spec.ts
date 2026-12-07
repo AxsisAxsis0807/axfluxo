@@ -329,14 +329,14 @@ for (const scenario of [
         const gate = await page.evaluateHandle(() => {
           const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,"src")!;
           let captured = false, ready = false;
-          let held: HTMLImageElement | undefined;
+          const held: HTMLImageElement[] = [];
           let release: ((fail:boolean)=>void) | undefined;
           Object.defineProperty(HTMLImageElement.prototype,"src",{
             ...descriptor,
             set(this: HTMLImageElement,value:string) {
               if (!captured && value.startsWith("blob:") && !this.isConnected && this.onload) {
                 captured = true;
-                held = this;
+                held.push(this);
                 const onload = this.onload, onerror = this.onerror;
                 this.onload = event => {
                   ready = true;
@@ -351,7 +351,7 @@ for (const scenario of [
           });
           return {
             ready:()=>ready,
-            cleaned:()=>!!held && !held.hasAttribute("src") && held.onload === null && held.onerror === null,
+            cleaned:()=>held.length === 1 && !held[0].hasAttribute("src") && held[0].onload === null && held[0].onerror === null,
             release:(fail:boolean)=>{if(!release)throw Error("Cover gate not ready");release(fail);},
             restore:()=>Object.defineProperty(HTMLImageElement.prototype,"src",descriptor),
           };
