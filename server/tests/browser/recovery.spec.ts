@@ -751,19 +751,19 @@ test("Arimo outage does not block a full-mix-only reservation or a completed FNF
 });
 
 
-test("composition refresh respects a manual output selection made while the cover is pending", async ({ page }) => {
+for (const collision of [false, true]) test(`composition refresh respects a manual output selection made while the cover is pending${collision ? " with duplicate filenames" : ""}`, async ({ page }) => {
   test.setTimeout(60_000);
   await open(page);
   await page.goto("https://recovery.test/all");
   await page.getByLabel("端末の素材", { exact: true }).setInputFiles({
-    name:"one.mp3",mimeType:"audio/mpeg",buffer:await readFile(mp3),
+    name:collision ? "Mix Normal.mp3" : "one.mp3",mimeType:"audio/mpeg",buffer:await readFile(mp3),
   });
   await page.getByLabel("曲名",{exact:true}).fill("Mix");
   await page.getByLabel("カバー画像").setInputFiles({
     name:"cover.png",mimeType:"image/png",
     buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/Yp8AAAAASUVORK5CYII=","base64"),
   });
-  await page.getByLabel("バージョン名（改行区切り）").fill("(Normal)");
+  await page.getByLabel("バージョン名（改行区切り）").fill(collision ? "Normal Short" : "(Normal)");
   await page.getByLabel("縦型終了時間").fill("0:01");
   const refresh = page.getByRole("button",{name:"合成プレビューを更新"});
   const output = page.getByLabel("プレビューする出力");
@@ -772,6 +772,11 @@ test("composition refresh respects a manual output selection made while the cove
   await refresh.click();
   // Preserve the established default portrait selection on first refresh.
   await expect(output).toHaveValue("1");
+  const wanted = collision ? "2" : "0";
+  if (collision) {
+    await expect(output.locator("option").nth(1)).toHaveText("01 Mix Normal Short.mp4");
+    await expect(output.locator("option").nth(2)).toHaveText("01 Mix Normal Short.mp4");
+  }
   const gate = await page.evaluateHandle(() => {
     const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,"src")!;
     let captured=false;
@@ -796,8 +801,8 @@ test("composition refresh respects a manual output selection made while the cove
   try {
     await refresh.click();
     await expect.poll(()=>gate.evaluate(x=>x.ready())).toBe(true);
-    await output.selectOption("0");
-    await expect(output).toHaveValue("0");
+    await output.selectOption(wanted);
+    await expect(output).toHaveValue(wanted);
     await expect(media).toHaveAttribute("src",/^blob:/);
     const previous=await media.elementHandle();
     if(!previous)throw Error("No selected full-mix preview");
@@ -807,8 +812,9 @@ test("composition refresh respects a manual output selection made while the cove
     } finally {
       await previous.dispose();
     }
-    await expect(output).toHaveValue("0");
+    await expect(output).toHaveValue(wanted);
     await expect(preview.locator("canvas")).toHaveAttribute("width","1920");
+    await expect(preview.locator("canvas")).toHaveAttribute("height","1080");
     await expect(media).toHaveAttribute("src",/^blob:/);
     await media.scrollIntoViewIfNeeded();
     await media.evaluate(async (el:HTMLMediaElement)=>{el.muted=true;await el.play();});
