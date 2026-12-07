@@ -1,11 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
   ALL_VERSIONS_FILE_GAP_SECONDS,
+  buildLocalJobs,
   localIntervals,
   localProjectIssue,
   type LocalProjectData,
 } from "../../src/services/video/local-project";
-import { recorderType } from "../../src/services/video/local-encode";
+import { imageForEncode, recorderType } from "../../src/services/video/local-encode";
 const p = (): LocalProjectData => ({
   id: "p",
   mode: "all-versions",
@@ -31,7 +32,7 @@ const p = (): LocalProjectData => ({
     },
   ],
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 it("explains that multiple Version names require boundaries without throwing during rendering", () => {
   const project = p();
   expect(localProjectIssue(project)).toContain("Version境界");
@@ -114,4 +115,91 @@ it("validates independent portrait reservations and selected horizontal sources"
   project.musicShowcase.portraits![0].end = 3;
   project.musicShowcase.individualSourceIds = ["missing"];
   expect(localProjectIssue(project)).toContain("個別横動画");
+});
+
+class HeldImage {
+  static instances: HeldImage[] = [];
+  src = "";
+  crossOrigin = "";
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor() { HeldImage.instances.push(this); }
+  removeAttribute(name: string) { if (name === "src") this.src = ""; }
+}
+
+function holdImages() {
+  vi.useFakeTimers();
+  HeldImage.instances = [];
+  vi.stubGlobal("Image", HeldImage);
+}
+
+it("immediately clears 100 superseded image waits and ignores late callbacks", async () => {
+  holdImages();
+  const cancelled = [];
+  for (let i = 0; i < 100; i++) {
+    const control = new AbortController();
+    const promise = imageForEncode("blob:shared", control.signal);
+    const image = HeldImage.instances.at(-1)!;
+    const lateLoad = image.onload!;
+    const lateError = image.onerror!;
+    const reason = new DOMException("superseded", "AbortError");
+    cancelled.push(expect(promise).rejects.toBe(reason));
+    control.abort(reason);
+    expect(image.src).toBe("");
+    expect(image.onload).toBeNull();
+    expect(image.onerror).toBeNull();
+    lateLoad();
+    lateError();
+    expect(vi.getTimerCount()).toBe(0);
+  }
+  await Promise.all(cancelled);
+  const stopped = new AbortController();
+  stopped.abort();
+  await expect(imageForEncode("blob:shared", stopped.signal)).rejects.toBe(stopped.signal.reason);
+  expect(HeldImage.instances).toHaveLength(100);
+});
+
+it("keeps reservation image preparation independent of preview cancellation", async () => {
+  holdImages();
+  vi.stubGlobal("document", { createElement: () => ({}) });
+  const project = p();
+  project.sources[0].markers = "5";
+  project.layout = "provisional-v1";
+  const control = new AbortController();
+  const preview = buildLocalJobs(project, control.signal);
+  const reservation = buildLocalJobs(project);
+  const [old, reserved] = HeldImage.instances;
+  const rejection = expect(preview).rejects.toMatchObject({ name: "AbortError" });
+  control.abort();
+  await rejection;
+  expect(old.src).toBe("");
+  expect(reserved.src).toBe(project.cover);
+  expect(vi.getTimerCount()).toBe(1);
+  reserved.onload!();
+  const jobs = await reservation;
+  expect(jobs).toHaveLength(1);
+  expect(jobs[0].filename).toBe("All Versions.mp4");
+  expect(jobs[0].recovery?.project.cover).toBe(project.cover);
+  expect(reserved.src).toBe(project.cover);
+  expect(reserved.onload).toBeNull();
+  expect(reserved.onerror).toBeNull();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("cleans image handlers, source and timers on failure and timeout", async () => {
+  holdImages();
+  const failed = imageForEncode("blob:invalid");
+  const failure = expect(failed).rejects.toThrow("画像を読み込めません。");
+  HeldImage.instances[0].onerror!();
+  await failure;
+  const stalled = imageForEncode("blob:stalled");
+  const timeout = expect(stalled).rejects.toThrow("タイムアウト");
+  await vi.advanceTimersByTimeAsync(30000);
+  await timeout;
+  for (const image of HeldImage.instances) {
+    expect(image.src).toBe("");
+    expect(image.onload).toBeNull();
+    expect(image.onerror).toBeNull();
+  }
+  expect(vi.getTimerCount()).toBe(0);
 });
