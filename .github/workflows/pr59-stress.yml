@@ -1,11 +1,14 @@
 name: PR59 stress
 # Temporary verification only. Runs the timeline queue browser test many times
-# against a fixed commit. Delete this file after the check.
+# against a fixed commit and publishes the raw report to this branch.
+# Delete this file, the script and ci-reports/ after the check.
 on:
   push:
     branches: [ci/pr59-stress-check]
+    paths-ignore:
+      - "ci-reports/**"
 permissions:
-  contents: read
+  contents: write
 jobs:
   stress:
     name: ${{ matrix.name }}
@@ -30,9 +33,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27
-      - name: Confirm target commit
-        run: test "$(git rev-parse HEAD)" = "4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27"
+          ref: ci/pr59-stress-check
+      - name: Confirm tested code matches the target commit
+        run: |
+          git fetch -q origin 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27
+          changed=$(git diff --name-only 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27 | grep -v '^\.github/' || true)
+          if [ -n "$changed" ]; then echo "Unexpected difference from target commit:"; echo "$changed"; exit 1; fi
+          echo "Product and test code identical to 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27"
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -47,21 +54,42 @@ jobs:
       - run: npx playwright install --with-deps chrome webkit
       - name: Stress run (retries off)
         env:
-          PLAYWRIGHT_JSON_OUTPUT_NAME: stress-report.json
+          PLAYWRIGHT_JSON_OUTPUT_NAME: /tmp/stress-report.json
         run: |
-          set +e
           npx playwright test --config server/playwright.config.ts timeline-queue.spec.ts \
             --project=${{ matrix.project }} \
             -g 'can re-expand \(${{ matrix.variant }}\)' \
             --repeat-each=${{ matrix.repeat }} --retries=0 --workers=1 \
-            --reporter=list,json
-          status=$?
-          echo "PLAYWRIGHT_EXIT=$status" >> "$GITHUB_ENV"
-          exit 0
-      - name: Report each repetition
+            --reporter=list,json > /tmp/stress-log.txt 2>&1
+          echo "PLAYWRIGHT_EXIT=$?" >> "$GITHUB_ENV"
+          tail -n 40 /tmp/stress-log.txt || true
+      - name: Collect report
+        if: always()
         run: |
+          mkdir -p "ci-reports/${{ matrix.name }}"
+          cp /tmp/stress-log.txt "ci-reports/${{ matrix.name }}/playwright.log" || true
+          cp /tmp/stress-report.json "ci-reports/${{ matrix.name }}/report.json" || true
           node .github/scripts/pr59-stress-summary.mjs \
-            stress-report.json \
+            /tmp/stress-report.json \
             "${{ matrix.project }}" \
             "${{ matrix.variant }}" \
-            "${{ matrix.repeat }}"
+            "${{ matrix.repeat }}" \
+            > "ci-reports/${{ matrix.name }}/summary.txt" 2>&1
+          echo "SUMMARY_EXIT=$?" >> "$GITHUB_ENV"
+          cat "ci-reports/${{ matrix.name }}/summary.txt" || true
+      - name: Publish report to branch
+        if: always()
+        run: |
+          git config user.name ci-report
+          git config user.email ci-report@users.noreply.github.com
+          git add -f ci-reports
+          git commit -q -m "Publish ${{ matrix.name }} stress report" || true
+          git pull --rebase --autostash origin ci/pr59-stress-check || true
+          git push origin HEAD:ci/pr59-stress-check || true
+      - name: Gate
+        if: always()
+        run: |
+          echo "playwright exit: ${PLAYWRIGHT_EXIT:-unknown}"
+          echo "summary exit: ${SUMMARY_EXIT:-unknown}"
+          test "${PLAYWRIGHT_EXIT:-1}" = "0"
+          test "${SUMMARY_EXIT:-1}" = "0"
