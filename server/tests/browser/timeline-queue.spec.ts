@@ -135,12 +135,43 @@ for (const mobile of [false, true])
     await page
       .getByRole("button", { name: "通常再生に戻る", exact: true })
       .click();
+    const samples: string[] = [];
+    const snapshot = async (label: string) => {
+      const media = await video.evaluate((v: HTMLVideoElement) => ({
+        t: v.currentTime,
+        paused: v.paused,
+        seeking: v.seeking,
+        ready: v.readyState,
+        duration: v.duration,
+      }));
+      const state = await timeline.evaluate((n) => ({
+        scrollLeft: n.scrollLeft,
+        scrollWidth: n.scrollWidth,
+        clientWidth: n.clientWidth,
+      }));
+      samples.push(
+        `${Date.now()} ${label} t=${media.t} paused=${media.paused} seeking=${media.seeking} ready=${media.ready} duration=${media.duration} scroll=${state.scrollLeft}/${state.scrollWidth - state.clientWidth}`,
+      );
+    };
+    await snapshot("before-zero");
     await video.evaluate((v: HTMLVideoElement) => {
       v.currentTime = 0;
     });
-    await expect
-      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-      .toBeCloseTo(1, 1);
+    let zeroFailure: unknown;
+    try {
+      await expect
+        .poll(async () => {
+          await snapshot("poll");
+          return video.evaluate((v: HTMLVideoElement) => v.currentTime);
+        })
+        .toBeCloseTo(1, 1);
+    } catch (error) {
+      zeroFailure = error;
+    }
+    if (zeroFailure) {
+      console.log(`ZERO-SEEK TRACE\n${samples.join("\n")}`);
+      throw zeroFailure;
+    }
     await page
       .getByRole("button", { name: "拡大", exact: true })
       .click({ clickCount: 3 });
