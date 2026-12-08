@@ -1,0 +1,609 @@
+{
+  "config": {
+    "argv": [
+      "/opt/hostedtoolcache/node/24.19.0/x64/bin/node",
+      "/home/runner/work/axfluxo/axfluxo/node_modules/.bin/playwright",
+      "test",
+      "--config",
+      "server/playwright.config.ts",
+      "timeline-queue.spec.ts",
+      "--project=chromium",
+      "-g",
+      "can re-expand \\(desktop\\)",
+      "--repeat-each=10",
+      "--retries=0",
+      "--workers=1",
+      "--reporter=list,json"
+    ],
+    "configFile": "/home/runner/work/axfluxo/axfluxo/server/playwright.config.ts",
+    "rootDir": "/home/runner/work/axfluxo/axfluxo/server/tests/browser",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "ci": {
+        "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/9d39ebb11d16952516d18392d7f4642c0ab54598",
+        "commitHash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
+        "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48181090543"
+      },
+      "gitCommit": {
+        "shortHash": "9d39ebb",
+        "hash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
+        "subject": "Publish the stress report to the branch because job logs need a token",
+        "body": "Publish the stress report to the branch because job logs need a token\n",
+        "author": {
+          "name": "Codebuff",
+          "email": "noreply@codebuff.com",
+          "time": 1796770383000
+        },
+        "committer": {
+          "name": "Codebuff",
+          "email": "noreply@codebuff.com",
+          "time": 1796770383000
+        },
+        "branch": "ci/pr59-stress-check"
+      },
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/runner/work/axfluxo/axfluxo/test-results/video-browser",
+        "repeatEach": 10,
+        "retries": 0,
+        "metadata": {
+          "ci": {
+            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/9d39ebb11d16952516d18392d7f4642c0ab54598",
+            "commitHash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
+            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48181090543"
+          },
+          "gitCommit": {
+            "shortHash": "9d39ebb",
+            "hash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
+            "subject": "Publish the stress report to the branch because job logs need a token",
+            "body": "Publish the stress report to the branch because job logs need a token\n",
+            "author": {
+              "name": "Codebuff",
+              "email": "noreply@codebuff.com",
+              "time": 1796770383000
+            },
+            "committer": {
+              "name": "Codebuff",
+              "email": "noreply@codebuff.com",
+              "time": 1796770383000
+            },
+            "branch": "ci/pr59-stress-check"
+          },
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "/home/runner/work/axfluxo/axfluxo/server/tests/browser",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/home/runner/work/axfluxo/axfluxo/test-results/video-browser",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "ci": {
+            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/9d39ebb11d16952516d18392d7f4642c0ab54598",
+            "commitHash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
+            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48181090543"
+          },
+          "gitCommit": {
+            "shortHash": "9d39ebb",
+            "hash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
+            "subject": "Publish the stress report to the branch because job logs need a token",
+            "body": "Publish the stress report to the branch because job logs need a token\n",
+            "author": {
+              "name": "Codebuff",
+              "email": "noreply@codebuff.com",
+              "time": 1796770383000
+            },
+            "committer": {
+              "name": "Codebuff",
+              "email": "noreply@codebuff.com",
+              "time": 1796770383000
+            },
+            "branch": "ci/pr59-stress-check"
+          },
+          "actualWorkers": 1
+        },
+        "id": "webkit",
+        "name": "webkit",
+        "testDir": "/home/runner/work/axfluxo/axfluxo/server/tests/browser",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.spec.ts"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/home/runner/work/axfluxo/axfluxo/test-results/video-browser",
+        "repeatEach": 10,
+        "retries": 0,
+        "metadata": {
+          "ci": {
+            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/9d39ebb11d16952516d18392d7f4642c0ab54598",
+            "commitHash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
+            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48181090543"
+          },
+          "gitCommit": {
+            "shortHash": "9d39ebb",
+            "hash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
+            "subject": "Publish the stress report to the branch because job logs need a token",
+            "body": "Publish the stress report to the branch because job logs need a token\n",
+            "author": {
+              "name": "Codebuff",
+              "email": "noreply@codebuff.com",
+              "time": 1796770383000
+            },
+            "committer": {
+              "name": "Codebuff",
+              "email": "noreply@codebuff.com",
+              "time": 1796770383000
+            },
+            "branch": "ci/pr59-stress-check"
+          },
+          "actualWorkers": 1
+        },
+        "name": "chromium",
+        "testDir": "/home/runner/work/axfluxo/axfluxo/server/tests/browser",
+        "snapshotDir": "/home/runner/work/axfluxo/axfluxo/server/tests/browser",
+        "testIgnore": [],
+        "testMatch": "**/*.spec.ts",
+        "timeout": 30000,
+        "use": {
+          "headless": true,
+          "trace": "retain-on-failure",
+          "browserName": "chromium",
+          "channel": "chrome",
+          "launchOptions": {
+            "executablePath": "/usr/bin/google-chrome",
+            "args": [
+              "--no-sandbox",
+              "--disable-dev-shm-usage"
+            ]
+          }
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "chromium"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "timeline-queue.spec.ts",
+      "file": "timeline-queue.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2502,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T22:55:22.152Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-d6691e87395dc103e203",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2298,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T22:55:27.057Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-54405ff3b885bbf45064",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2325,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T22:55:30.370Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-d3378c29b3e5dc45e3ce",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2339,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T22:55:33.764Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-583f8fb9e1c0ec859835",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2271,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T22:55:37.139Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-04652754876995d9fa93",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2286,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T22:55:40.514Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-0366437d53d2976d1666",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2267,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T22:55:43.881Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-6f2de510c909083b88e8",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2332,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T22:55:47.196Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-914b8015a899f0cb9608",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 8,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2288,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T22:55:50.528Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-e198643ce3d239a50a76",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 9,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2319,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T22:55:53.821Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-7ed6a88d660c09e3d10d",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-08T22:55:21.732Z",
+    "duration": 35231.346999999994,
+    "expected": 10,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}
