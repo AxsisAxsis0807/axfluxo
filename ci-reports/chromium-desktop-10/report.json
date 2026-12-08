@@ -28,24 +28,24 @@
     "maxFailures": 0,
     "metadata": {
       "ci": {
-        "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/9d39ebb11d16952516d18392d7f4642c0ab54598",
-        "commitHash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
-        "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48181090543"
+        "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
+        "commitHash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
+        "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48190918319"
       },
       "gitCommit": {
-        "shortHash": "9d39ebb",
-        "hash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
-        "subject": "Publish the stress report to the branch because job logs need a token",
-        "body": "Publish the stress report to the branch because job logs need a token\n",
+        "shortHash": "6d9fdf5",
+        "hash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
+        "subject": "Re-apply a dropped trim clamp after the decoder settles",
+        "body": "Re-apply a dropped trim clamp after the decoder settles\n",
         "author": {
           "name": "Codebuff",
           "email": "noreply@codebuff.com",
-          "time": 1796770383000
+          "time": 1796773972000
         },
         "committer": {
           "name": "Codebuff",
           "email": "noreply@codebuff.com",
-          "time": 1796770383000
+          "time": 1796773984000
         },
         "branch": "ci/pr59-stress-check"
       },
@@ -59,24 +59,24 @@
         "retries": 0,
         "metadata": {
           "ci": {
-            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/9d39ebb11d16952516d18392d7f4642c0ab54598",
-            "commitHash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
-            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48181090543"
+            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
+            "commitHash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
+            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48190918319"
           },
           "gitCommit": {
-            "shortHash": "9d39ebb",
-            "hash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
-            "subject": "Publish the stress report to the branch because job logs need a token",
-            "body": "Publish the stress report to the branch because job logs need a token\n",
+            "shortHash": "6d9fdf5",
+            "hash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
+            "subject": "Re-apply a dropped trim clamp after the decoder settles",
+            "body": "Re-apply a dropped trim clamp after the decoder settles\n",
             "author": {
               "name": "Codebuff",
               "email": "noreply@codebuff.com",
-              "time": 1796770383000
+              "time": 1796773972000
             },
             "committer": {
               "name": "Codebuff",
               "email": "noreply@codebuff.com",
-              "time": 1796770383000
+              "time": 1796773984000
             },
             "branch": "ci/pr59-stress-check"
           },
@@ -97,24 +97,24 @@
         "retries": 0,
         "metadata": {
           "ci": {
-            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/9d39ebb11d16952516d18392d7f4642c0ab54598",
-            "commitHash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
-            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48181090543"
+            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
+            "commitHash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
+            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48190918319"
           },
           "gitCommit": {
-            "shortHash": "9d39ebb",
-            "hash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
-            "subject": "Publish the stress report to the branch because job logs need a token",
-            "body": "Publish the stress report to the branch because job logs need a token\n",
+            "shortHash": "6d9fdf5",
+            "hash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
+            "subject": "Re-apply a dropped trim clamp after the decoder settles",
+            "body": "Re-apply a dropped trim clamp after the decoder settles\n",
             "author": {
               "name": "Codebuff",
               "email": "noreply@codebuff.com",
-              "time": 1796770383000
+              "time": 1796773972000
             },
             "committer": {
               "name": "Codebuff",
               "email": "noreply@codebuff.com",
-              "time": 1796770383000
+              "time": 1796773984000
             },
             "branch": "ci/pr59-stress-check"
           },
@@ -139,24 +139,24 @@
         "retries": 0,
         "metadata": {
           "ci": {
-            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/9d39ebb11d16952516d18392d7f4642c0ab54598",
-            "commitHash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
-            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48181090543"
+            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
+            "commitHash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
+            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48190918319"
           },
           "gitCommit": {
-            "shortHash": "9d39ebb",
-            "hash": "9d39ebb11d16952516d18392d7f4642c0ab54598",
-            "subject": "Publish the stress report to the branch because job logs need a token",
-            "body": "Publish the stress report to the branch because job logs need a token\n",
+            "shortHash": "6d9fdf5",
+            "hash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
+            "subject": "Re-apply a dropped trim clamp after the decoder settles",
+            "body": "Re-apply a dropped trim clamp after the decoder settles\n",
             "author": {
               "name": "Codebuff",
               "email": "noreply@codebuff.com",
-              "time": 1796770383000
+              "time": 1796773972000
             },
             "committer": {
               "name": "Codebuff",
               "email": "noreply@codebuff.com",
-              "time": 1796770383000
+              "time": 1796773984000
             },
             "branch": "ci/pr59-stress-check"
           },
@@ -230,7 +230,7 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2502,
+                  "duration": 2261,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -239,7 +239,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T22:55:22.152Z",
+                  "startTime": "2026-12-08T23:55:08.921Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -268,7 +268,7 @@
                   "workerIndex": 1,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2298,
+                  "duration": 2287,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -277,7 +277,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T22:55:27.057Z",
+                  "startTime": "2026-12-08T23:55:12.499Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -306,7 +306,7 @@
                   "workerIndex": 2,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2325,
+                  "duration": 2263,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -315,7 +315,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T22:55:30.370Z",
+                  "startTime": "2026-12-08T23:55:15.812Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -344,7 +344,7 @@
                   "workerIndex": 3,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2339,
+                  "duration": 2323,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -353,7 +353,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T22:55:33.764Z",
+                  "startTime": "2026-12-08T23:55:19.080Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -382,7 +382,7 @@
                   "workerIndex": 4,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2271,
+                  "duration": 2307,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -391,7 +391,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T22:55:37.139Z",
+                  "startTime": "2026-12-08T23:55:22.540Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -420,7 +420,7 @@
                   "workerIndex": 5,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2286,
+                  "duration": 2323,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -429,7 +429,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T22:55:40.514Z",
+                  "startTime": "2026-12-08T23:55:25.851Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -458,7 +458,7 @@
                   "workerIndex": 6,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2267,
+                  "duration": 2288,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -467,7 +467,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T22:55:43.881Z",
+                  "startTime": "2026-12-08T23:55:29.224Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -496,7 +496,7 @@
                   "workerIndex": 7,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2332,
+                  "duration": 2302,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -505,7 +505,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T22:55:47.196Z",
+                  "startTime": "2026-12-08T23:55:32.549Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -534,7 +534,7 @@
                   "workerIndex": 8,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2288,
+                  "duration": 2278,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -543,7 +543,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T22:55:50.528Z",
+                  "startTime": "2026-12-08T23:55:35.842Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -572,7 +572,7 @@
                   "workerIndex": 9,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2319,
+                  "duration": 2365,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -581,7 +581,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T22:55:53.821Z",
+                  "startTime": "2026-12-08T23:55:39.143Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -599,8 +599,8 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-12-08T22:55:21.732Z",
-    "duration": 35231.346999999994,
+    "startTime": "2026-12-08T23:55:08.494Z",
+    "duration": 33724.736,
     "expected": 10,
     "skipped": 0,
     "unexpected": 0,

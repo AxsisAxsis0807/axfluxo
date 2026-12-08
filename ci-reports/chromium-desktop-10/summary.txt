@@ -1,12 +1,12 @@
 project=chromium variant=desktop runs=10/10
 playwright_exit=0 failed=0
-run 1: passed 2502ms
-run 1: passed 2298ms
-run 1: passed 2325ms
-run 1: passed 2339ms
-run 1: passed 2271ms
-run 1: passed 2286ms
-run 1: passed 2267ms
-run 1: passed 2332ms
+run 1: passed 2261ms
+run 1: passed 2287ms
+run 1: passed 2263ms
+run 1: passed 2323ms
+run 1: passed 2307ms
+run 1: passed 2323ms
 run 1: passed 2288ms
-run 1: passed 2319ms
+run 1: passed 2302ms
+run 1: passed 2278ms
+run 1: passed 2365ms
