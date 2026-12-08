@@ -1,0 +1,1793 @@
+{
+  "config": {
+    "argv": [
+      "/opt/hostedtoolcache/node/24.19.0/x64/bin/node",
+      "/home/runner/work/axfluxo/axfluxo/node_modules/.bin/playwright",
+      "test",
+      "--config",
+      "server/playwright.config.ts",
+      "timeline-queue.spec.ts",
+      "--project=webkit",
+      "-g",
+      "can re-expand \\(desktop\\)",
+      "--repeat-each=40",
+      "--retries=0",
+      "--workers=1",
+      "--reporter=list,json"
+    ],
+    "configFile": "/home/runner/work/axfluxo/axfluxo/server/playwright.config.ts",
+    "rootDir": "/home/runner/work/axfluxo/axfluxo/server/tests/browser",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "ci": {
+        "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/20c2b737891fba37948cdf7cf59920a212e839f0",
+        "commitHash": "20c2b737891fba37948cdf7cf59920a212e839f0",
+        "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48184457710"
+      },
+      "gitCommit": {
+        "shortHash": "20c2b73",
+        "hash": "20c2b737891fba37948cdf7cf59920a212e839f0",
+        "subject": "Report differences without failing the diagnostic run",
+        "body": "Report differences without failing the diagnostic run\n",
+        "author": {
+          "name": "Codebuff",
+          "email": "noreply@codebuff.com",
+          "time": 1796771572000
+        },
+        "committer": {
+          "name": "Codebuff",
+          "email": "noreply@codebuff.com",
+          "time": 1796771572000
+        },
+        "branch": "ci/pr59-stress-check"
+      },
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/runner/work/axfluxo/axfluxo/test-results/video-browser",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "ci": {
+            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/20c2b737891fba37948cdf7cf59920a212e839f0",
+            "commitHash": "20c2b737891fba37948cdf7cf59920a212e839f0",
+            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48184457710"
+          },
+          "gitCommit": {
+            "shortHash": "20c2b73",
+            "hash": "20c2b737891fba37948cdf7cf59920a212e839f0",
+            "subject": "Report differences without failing the diagnostic run",
+            "body": "Report differences without failing the diagnostic run\n",
+            "author": {
+              "name": "Codebuff",
+              "email": "noreply@codebuff.com",
+              "time": 1796771572000
+            },
+            "committer": {
+              "name": "Codebuff",
+              "email": "noreply@codebuff.com",
+              "time": 1796771572000
+            },
+            "branch": "ci/pr59-stress-check"
+          },
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "/home/runner/work/axfluxo/axfluxo/server/tests/browser",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/home/runner/work/axfluxo/axfluxo/test-results/video-browser",
+        "repeatEach": 40,
+        "retries": 0,
+        "metadata": {
+          "ci": {
+            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/20c2b737891fba37948cdf7cf59920a212e839f0",
+            "commitHash": "20c2b737891fba37948cdf7cf59920a212e839f0",
+            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48184457710"
+          },
+          "gitCommit": {
+            "shortHash": "20c2b73",
+            "hash": "20c2b737891fba37948cdf7cf59920a212e839f0",
+            "subject": "Report differences without failing the diagnostic run",
+            "body": "Report differences without failing the diagnostic run\n",
+            "author": {
+              "name": "Codebuff",
+              "email": "noreply@codebuff.com",
+              "time": 1796771572000
+            },
+            "committer": {
+              "name": "Codebuff",
+              "email": "noreply@codebuff.com",
+              "time": 1796771572000
+            },
+            "branch": "ci/pr59-stress-check"
+          },
+          "actualWorkers": 1
+        },
+        "id": "webkit",
+        "name": "webkit",
+        "testDir": "/home/runner/work/axfluxo/axfluxo/server/tests/browser",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.spec.ts"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/home/runner/work/axfluxo/axfluxo/test-results/video-browser",
+        "repeatEach": 40,
+        "retries": 0,
+        "metadata": {
+          "ci": {
+            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/20c2b737891fba37948cdf7cf59920a212e839f0",
+            "commitHash": "20c2b737891fba37948cdf7cf59920a212e839f0",
+            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48184457710"
+          },
+          "gitCommit": {
+            "shortHash": "20c2b73",
+            "hash": "20c2b737891fba37948cdf7cf59920a212e839f0",
+            "subject": "Report differences without failing the diagnostic run",
+            "body": "Report differences without failing the diagnostic run\n",
+            "author": {
+              "name": "Codebuff",
+              "email": "noreply@codebuff.com",
+              "time": 1796771572000
+            },
+            "committer": {
+              "name": "Codebuff",
+              "email": "noreply@codebuff.com",
+              "time": 1796771572000
+            },
+            "branch": "ci/pr59-stress-check"
+          },
+          "actualWorkers": 1
+        },
+        "name": "webkit",
+        "testDir": "/home/runner/work/axfluxo/axfluxo/server/tests/browser",
+        "snapshotDir": "/home/runner/work/axfluxo/axfluxo/server/tests/browser",
+        "testIgnore": [],
+        "testMatch": "**/*.spec.ts",
+        "timeout": 30000,
+        "use": {
+          "headless": true,
+          "trace": "retain-on-failure",
+          "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1",
+          "viewport": {
+            "width": 390,
+            "height": 664
+          },
+          "screen": {
+            "width": 390,
+            "height": 844
+          },
+          "deviceScaleFactor": 3,
+          "isMobile": true,
+          "hasTouch": true,
+          "defaultBrowserType": "webkit",
+          "browserName": "webkit"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "webkit"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "timeline-queue.spec.ts",
+      "file": "timeline-queue.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7448,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:15:02.789Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-02bacad50316244db047",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3392,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:15:11.916Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-14e756daa2e920f6e493",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3335,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:15:16.298Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-ae6e61a44bab20ae2d78",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3282,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:15:20.597Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-80bf3cc632223a554bed",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3402,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:15:24.873Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-a297d1945ee8419d840a",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 6881,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeCloseTo\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m, \u001b[22mprecision\u001b[2m)\u001b[22m\n\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m2.149807851\u001b[39m\n\nExpected precision:    1\nExpected difference: < \u001b[32m0.05\u001b[39m\nReceived difference:   \u001b[31m1.1498078509999998\u001b[39m\n\nCall Log:\n- Timeout 5000ms exceeded while waiting on the predicate",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeCloseTo\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m, \u001b[22mprecision\u001b[2m)\u001b[22m\n\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m2.149807851\u001b[39m\n\nExpected precision:    1\nExpected difference: < \u001b[32m0.05\u001b[39m\nReceived difference:   \u001b[31m1.1498078509999998\u001b[39m\n\nCall Log:\n- Timeout 5000ms exceeded while waiting on the predicate\n    at /home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts:167:10",
+                    "location": {
+                      "file": "/home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts",
+                      "column": 10,
+                      "line": 167
+                    },
+                    "snippet": "\u001b[0m \u001b[90m 165 |\u001b[39m           \u001b[36mreturn\u001b[39m video\u001b[33m.\u001b[39mevaluate((v\u001b[33m:\u001b[39m \u001b[33mHTMLVideoElement\u001b[39m) \u001b[33m=>\u001b[39m v\u001b[33m.\u001b[39mcurrentTime)\u001b[33m;\u001b[39m\n \u001b[90m 166 |\u001b[39m         })\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 167 |\u001b[39m         \u001b[33m.\u001b[39mtoBeCloseTo(\u001b[35m1\u001b[39m\u001b[33m,\u001b[39m \u001b[35m1\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m          \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 168 |\u001b[39m     } \u001b[36mcatch\u001b[39m (error) {\n \u001b[90m 169 |\u001b[39m       zeroFailure \u001b[33m=\u001b[39m error\u001b[33m;\u001b[39m\n \u001b[90m 170 |\u001b[39m     }\u001b[0m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts",
+                        "column": 10,
+                        "line": 167
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeCloseTo\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m, \u001b[22mprecision\u001b[2m)\u001b[22m\n\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m2.149807851\u001b[39m\n\nExpected precision:    1\nExpected difference: < \u001b[32m0.05\u001b[39m\nReceived difference:   \u001b[31m1.1498078509999998\u001b[39m\n\nCall Log:\n- Timeout 5000ms exceeded while waiting on the predicate\n\n  165 |           return video.evaluate((v: HTMLVideoElement) => v.currentTime);\n  166 |         })\n> 167 |         .toBeCloseTo(1, 1);\n      |          ^\n  168 |     } catch (error) {\n  169 |       zeroFailure = error;\n  170 |     }\n    at /home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts:167:10"
+                    }
+                  ],
+                  "stdout": [
+                    {
+                      "text": "ZERO-SEEK TRACE\n1796771732455 before-zero t=2.149752207 paused=true seeking=false ready=4 duration=8 scroll=91/480\n1796771732547 poll t=2.149807851 paused=true seeking=false ready=4 duration=8 scroll=91/480\n1796771732678 poll t=2.149807851 paused=true seeking=false ready=4 duration=8 scroll=91/480\n1796771732948 poll t=2.149807851 paused=true seeking=false ready=4 duration=8 scroll=91/480\n1796771733476 poll t=2.149807851 paused=true seeking=false ready=4 duration=8 scroll=91/480\n1796771734493 poll t=2.149807851 paused=true seeking=false ready=4 duration=8 scroll=91/480\n1796771735511 poll t=2.149807851 paused=true seeking=false ready=4 duration=8 scroll=91/480\n1796771736530 poll t=2.149807851 paused=true seeking=false ready=4 duration=8 scroll=91/480\n"
+                    }
+                  ],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:15:29.266Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/home/runner/work/axfluxo/axfluxo/test-results/video-browser/timeline-queue-trim-clamps-00bdf-back-can-re-expand-desktop--webkit-repeat5/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/home/runner/work/axfluxo/axfluxo/test-results/video-browser/timeline-queue-trim-clamps-00bdf-back-can-re-expand-desktop--webkit-repeat5/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts",
+                    "column": 10,
+                    "line": 167
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-f028dd3efe63c0f38896",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3401,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:15:37.273Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-92bd914e23e006096907",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3301,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:15:41.708Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-ff0fe9f6336626b54bd8",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 8,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3435,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:15:45.998Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-36a0c6de34c1f8b96903",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 9,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3296,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:15:50.427Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-c7890b86185921de4e60",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 10,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3284,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:15:54.734Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-f28a9c68532969917702",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 11,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3332,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:15:59.032Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-b9d4e28a6ee4f5560221",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 12,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3471,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:16:03.369Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-1a48fd89f9ce8d74ef7c",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 13,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3441,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:16:07.848Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-3d7008b27284af3354c4",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 14,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3368,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:16:12.325Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-1653153e8274f8b35a6d",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 15,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3287,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:16:16.705Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-72aa90ca3c2e5bc18260",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 16,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3321,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:16:21.015Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-9536ecdfd4e8bd0c27c7",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 17,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3462,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:16:25.366Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-8425a129158b5fb3db30",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 18,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3363,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:16:29.849Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-1a5313871ac03f240e40",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 19,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3461,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:16:34.248Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-d50c9fc0822c16998e41",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 20,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3325,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:16:38.768Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-f16ecc07759065b49d74",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 21,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3339,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:16:43.098Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-26d3e2f00f344e5f5e75",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 22,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3316,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:16:47.488Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-2d7d90af252cdd2e2c96",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 23,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3541,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:16:51.825Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-75accddfbd9442f1227a",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 24,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3537,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:16:56.406Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-6588fb09b50e7eca6ef0",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 25,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3175,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:17:00.964Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-ad12c08acc66cd4dfc42",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 26,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3398,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:17:05.174Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-01366bacaf607b6646ab",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 27,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3311,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:17:09.610Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-4d510085b0eca799ab74",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 28,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3406,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:17:13.947Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-0a4fbef69ba3c6255226",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 29,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3381,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:17:18.398Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-89fc8825e0a2c5e0a6eb",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 30,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3491,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:17:22.798Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-e04f6d63ff4207cd7853",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 31,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3491,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:17:27.316Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-57615cb20a703a450135",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 32,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3312,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:17:31.822Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-9c1556428e3bb6915716",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 33,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3255,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:17:36.175Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-f2803e505b97516abe71",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 34,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3449,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:17:40.472Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-53ba69775db22217ce34",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 35,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3549,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:17:44.927Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-e4eab5183c4e6795ca48",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 36,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3350,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:17:49.514Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-1044095b2748c3f916d5",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 37,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3682,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:17:53.865Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-741a179ae1586a7ba631",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 38,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3477,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:17:58.598Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-00781f81a7156c6b9cc0",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 39,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3538,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "buffer": ""
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-12-08T23:18:03.111Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a96d18dda1722519d1e5-e5881aff625313a9d003",
+          "file": "timeline-queue.spec.ts",
+          "line": 56,
+          "column": 3
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-08T23:15:02.368Z",
+    "duration": 184966.56399999998,
+    "expected": 39,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}
