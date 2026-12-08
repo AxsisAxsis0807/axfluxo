@@ -1,0 +1,295 @@
+
+Running 120 tests using 1 worker
+
+
+  ✓    1 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (4.4s)
+
+  ✓    2 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓    3 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓    4 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.3s)
+
+  ✓    5 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.4s)
+
+  ✓    6 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓    7 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓    8 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.4s)
+
+  ✓    9 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.3s)
+
+  ✓   10 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   11 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   12 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.3s)
+
+  ✓   13 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   14 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   15 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   16 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   17 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   18 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   19 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   20 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   21 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+ZERO-SEEK TRACE
+1796772753517 before-zero t=2.067120476 paused=true seeking=false ready=4 duration=8 scroll=85/480
+1796772753611 poll t=2.067187967 paused=true seeking=false ready=4 duration=8 scroll=85/480
+1796772753737 poll t=2.067187967 paused=true seeking=false ready=4 duration=8 scroll=85/480
+1796772754003 poll t=2.067187967 paused=true seeking=false ready=4 duration=8 scroll=85/480
+1796772754520 poll t=2.067187967 paused=true seeking=false ready=4 duration=8 scroll=85/480
+1796772755538 poll t=2.067187967 paused=true seeking=false ready=4 duration=8 scroll=85/480
+1796772756554 poll t=2.067187967 paused=true seeking=false ready=4 duration=8 scroll=85/480
+1796772757597 poll t=2.067187967 paused=true seeking=false ready=4 duration=8 scroll=85/480
+MEDIA LOG
+set 0 2289 @ | evaluate@ | @
+set 1 2290 seek@https://timeline.test/timeline:114342:14
+seeking 1 2290
+seeking 1 2290
+seeked 2.067187967 2301
+  ✘   22 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (6.6s)
+
+  ✓   23 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   24 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   25 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   26 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.3s)
+
+  ✓   27 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.3s)
+
+  ✓   28 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.3s)
+
+  ✓   29 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.3s)
+
+  ✓   30 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   31 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   32 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   33 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   34 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   35 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   36 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   37 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.4s)
+
+  ✓   38 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   39 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   40 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   41 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   42 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   43 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   44 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   45 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.4s)
+
+  ✓   46 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   47 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (7.0s)
+
+  ✓   48 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   49 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   50 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   51 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.3s)
+
+  ✓   52 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   53 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   54 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   55 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   56 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   57 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (2.9s)
+
+  ✓   58 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   59 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   60 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   61 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   62 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   63 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   64 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   65 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   66 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   67 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   68 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   69 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   70 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   71 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   72 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   73 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   74 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   75 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.3s)
+
+  ✓   76 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   77 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   78 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.4s)
+
+  ✓   79 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   80 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.3s)
+
+  ✓   81 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   82 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   83 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   84 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   85 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   86 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   87 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   88 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   89 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   90 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   91 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓   92 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   93 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓   94 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   95 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   96 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   97 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓   98 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.4s)
+
+  ✓   99 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓  100 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓  101 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓  102 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓  103 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓  104 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓  105 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓  106 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓  107 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓  108 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓  109 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓  110 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓  111 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓  112 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.1s)
+
+  ✓  113 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (2.9s)
+
+  ✓  114 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓  115 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (2.9s)
+
+  ✓  116 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.2s)
+
+  ✓  117 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓  118 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓  119 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+  ✓  120 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) (3.0s)
+
+
+  1) [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) 
+
+    Error: expect(received).toBeCloseTo(expected, precision)
+
+    Expected: 1
+    Received: 2.067187967
+
+    Expected precision:    1
+    Expected difference: < 0.05
+    Received difference:   1.0671879670000002
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      204 |           return video.evaluate((v: HTMLVideoElement) => v.currentTime);
+      205 |         })
+    > 206 |         .toBeCloseTo(1, 1);
+          |          ^
+      207 |     } catch (error) {
+      208 |       zeroFailure = error;
+      209 |     }
+        at /home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts:206:10
+
+    Error Context: test-results/video-browser/timeline-queue-trim-clamps-00bdf-back-can-re-expand-desktop--webkit-repeat21/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/video-browser/timeline-queue-trim-clamps-00bdf-back-can-re-expand-desktop--webkit-repeat21/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/video-browser/timeline-queue-trim-clamps-00bdf-back-can-re-expand-desktop--webkit-repeat21/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (desktop) 
+  119 passed (8.2m)
