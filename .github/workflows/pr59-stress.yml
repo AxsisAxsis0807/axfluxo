@@ -1,0 +1,67 @@
+name: PR59 stress
+# Temporary verification only. Runs the timeline queue browser test many times
+# against a fixed commit. Delete this file after the check.
+on:
+  push:
+    branches: [ci/pr59-stress-check]
+permissions:
+  contents: read
+jobs:
+  stress:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: webkit-desktop-20
+            project: webkit
+            variant: desktop
+            repeat: 20
+          - name: webkit-mobile-10
+            project: webkit
+            variant: mobile
+            repeat: 10
+          - name: chromium-desktop-10
+            project: chromium
+            variant: desktop
+            repeat: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27
+      - name: Confirm target commit
+        run: test "$(git rev-parse HEAD)" = "4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Ensure local media probe tools
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+      - run: npx playwright install --with-deps chrome webkit
+      - name: Stress run (retries off)
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: stress-report.json
+        run: |
+          set +e
+          npx playwright test --config server/playwright.config.ts timeline-queue.spec.ts \
+            --project=${{ matrix.project }} \
+            -g 'can re-expand \(${{ matrix.variant }}\)' \
+            --repeat-each=${{ matrix.repeat }} --retries=0 --workers=1 \
+            --reporter=list,json
+          status=$?
+          echo "PLAYWRIGHT_EXIT=$status" >> "$GITHUB_ENV"
+          exit 0
+      - name: Report each repetition
+        run: |
+          node .github/scripts/pr59-stress-summary.mjs \
+            stress-report.json \
+            "${{ matrix.project }}" \
+            "${{ matrix.variant }}" \
+            "${{ matrix.repeat }}"
