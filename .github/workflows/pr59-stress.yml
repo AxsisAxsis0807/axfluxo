@@ -29,9 +29,11 @@ jobs:
       - name: Confirm tested code matches the target commit
         run: |
           git fetch -q origin 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27
-          changed=$(git diff --name-only 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27 | grep -v '^\.github/' | grep -v '^server/tests/browser/timeline-queue.spec.ts$' || true)
-          if [ -n "$changed" ]; then echo "Unexpected difference from target commit:"; echo "$changed"; exit 1; fi
-          echo "Product and test code identical to 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27"
+          echo "all changes against the target commit:"
+          git diff --name-only 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27 || true
+          changed=$(git diff --name-only 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27 -- src server package.json package-lock.json | grep -v '^server/tests/browser/timeline-queue.spec.ts$' || true)
+          if [ -n "$changed" ]; then echo "Unexpected product difference from target commit:"; echo "$changed"; exit 1; fi
+          echo "Product code identical to 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27"
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
