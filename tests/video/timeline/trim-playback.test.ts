@@ -37,6 +37,51 @@ it("retains tiny nonzero amplitudes in high-resolution source windows", async ()
   expect(accumulator.peaks.length).toBeLessThanOrEqual(40002);
 });
 
+it("re-applies the clamp when the browser drops a superseded seek", () => {
+  // WebKit accepts a seek, dispatches 'seeking', and can then drop that seek
+  // when the handler asks for the trimmed edge instead. It reports the old
+  // position through 'seeked'. The playhead must still land on the edge.
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  try {
+    const target = new EventTarget();
+    let time = 3,
+      inSeek = false,
+      dropped = false;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          if (inSeek) {
+            dropped = true;
+            return;
+          }
+          const previous = time;
+          time = value;
+          inSeek = true;
+          target.dispatchEvent(new Event("seeking"));
+          inSeek = false;
+          if (dropped) {
+            dropped = false;
+            time = previous;
+          }
+          target.dispatchEvent(new Event("seeked"));
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 2, end: 6 },
+    ]);
+    (target as HTMLVideoElement).currentTime = 0;
+    expect(time).toBe(2);
+    release();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 it("does not repeatedly seek to an already reached end boundary", () => {
   vi.stubGlobal("cancelAnimationFrame", () => {});
   try {

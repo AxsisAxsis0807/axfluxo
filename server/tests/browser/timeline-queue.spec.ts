@@ -135,86 +135,12 @@ for (const mobile of [false, true])
     await page
       .getByRole("button", { name: "通常再生に戻る", exact: true })
       .click();
-    const samples: string[] = [];
-    const snapshot = async (label: string) => {
-      const media = await video.evaluate((v: HTMLVideoElement) => ({
-        t: v.currentTime,
-        paused: v.paused,
-        seeking: v.seeking,
-        ready: v.readyState,
-        duration: v.duration,
-      }));
-      const state = await timeline.evaluate((n) => ({
-        scrollLeft: n.scrollLeft,
-        scrollWidth: n.scrollWidth,
-        clientWidth: n.clientWidth,
-      }));
-      samples.push(
-        `${Date.now()} ${label} t=${media.t} paused=${media.paused} seeking=${media.seeking} ready=${media.ready} duration=${media.duration} scroll=${state.scrollLeft}/${state.scrollWidth - state.clientWidth}`,
-      );
-    };
-    await snapshot("before-zero");
-    await video.evaluate((v: HTMLVideoElement) => {
-      const descriptor = Object.getOwnPropertyDescriptor(
-        HTMLMediaElement.prototype,
-        "currentTime",
-      )!;
-      const log: unknown[] = [];
-      Object.defineProperty(v, "currentTime", {
-        configurable: true,
-        get() {
-          return descriptor.get!.call(this);
-        },
-        set(value: number) {
-          log.push([
-            "set",
-            String(value),
-            String(Math.round(performance.now())),
-            (new Error().stack ?? "")
-              .split("\n")
-              .slice(1, 5)
-              .map((line) => line.trim().replace(/\s+/g, " "))
-              .join(" | "),
-          ]);
-          descriptor.set!.call(this, value);
-        },
-      });
-      for (const type of ["seeking", "seeked", "play", "pause"])
-        v.addEventListener(type, () =>
-          log.push([type, descriptor.get!.call(v), Math.round(performance.now())]),
-        );
-      const node = document.querySelector('[data-testid="video-timeline"]');
-      node?.addEventListener("scroll", () =>
-        log.push([
-          "scroll",
-          (node as HTMLElement).scrollLeft,
-          Math.round(performance.now()),
-        ]),
-      );
-      (window as unknown as { __mediaLog: unknown[] }).__mediaLog = log;
-    });
     await video.evaluate((v: HTMLVideoElement) => {
       v.currentTime = 0;
     });
-    let zeroFailure: unknown;
-    try {
-      await expect
-        .poll(async () => {
-          await snapshot("poll");
-          return video.evaluate((v: HTMLVideoElement) => v.currentTime);
-        })
-        .toBeCloseTo(1, 1);
-    } catch (error) {
-      zeroFailure = error;
-    }
-    if (zeroFailure) {
-      const mediaLog = await video.evaluate(
-        () => (window as unknown as { __mediaLog: string[][] }).__mediaLog,
-      );
-      console.log(`ZERO-SEEK TRACE\n${samples.join("\n")}`);
-      console.log(`MEDIA LOG\n${mediaLog.map((e) => e.join(" ")).join("\n")}`);
-      throw zeroFailure;
-    }
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeCloseTo(1, 1);
     await page
       .getByRole("button", { name: "拡大", exact: true })
       .click({ clickCount: 3 });

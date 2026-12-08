@@ -18,22 +18,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: webkit-desktop-120-diag
+          - name: webkit-desktop-20
             project: webkit
             variant: desktop
-            repeat: 120
+            repeat: 20
+          - name: webkit-mobile-10
+            project: webkit
+            variant: mobile
+            repeat: 10
+          - name: chromium-desktop-10
+            project: chromium
+            variant: desktop
+            repeat: 10
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ci/pr59-stress-check
-      - name: Confirm tested code matches the target commit
+      - name: Confirm the test file matches the target commit
         run: |
           git fetch -q origin 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27
-          echo "all changes against the target commit:"
-          git diff --name-only 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27 || true
-          changed=$(git diff --name-only 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27 -- src server package.json package-lock.json | grep -v '^server/tests/browser/timeline-queue.spec.ts$' || true)
-          if [ -n "$changed" ]; then echo "Unexpected product difference from target commit:"; echo "$changed"; exit 1; fi
-          echo "Product code identical to 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27"
+          echo "tested HEAD: $(git rev-parse HEAD)"
+          echo "product changes against the target commit:"
+          git diff --stat 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27 -- src tests || true
+          git diff --exit-code 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27 -- server/tests/browser/timeline-queue.spec.ts
+          echo "timeline-queue.spec.ts is identical to 4e130f6aba37c0fc0e4d1bc629b151a58a6c4c27"
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc

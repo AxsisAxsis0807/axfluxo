@@ -31,9 +31,22 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
   let frame = 0;
   const start = ranges[0].start,
     end = ranges.at(-1)!.end;
+  // WebKit can drop a seek that replaces one still in flight and then report
+  // the old position as settled. Keep the edge we asked for so 'seeked' can
+  // ask once more after the decoder is idle.
+  let correction: number | null = null;
   const seek = () => {
     if (video.readyState === 0) return;
     const target = clampToTrim(video.currentTime, ranges);
+    if (Math.abs(target - video.currentTime) > 0.00001) {
+      correction = target;
+      video.currentTime = target;
+    } else correction = null;
+  };
+  const settle = () => {
+    if (correction === null) return;
+    const target = correction;
+    correction = null;
     if (Math.abs(target - video.currentTime) > 0.00001)
       video.currentTime = target;
   };
@@ -69,6 +82,7 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
   video.addEventListener("loadedmetadata", seek);
   video.addEventListener("play", play);
   video.addEventListener("seeking", seek);
+  video.addEventListener("seeked", settle);
   video.addEventListener("timeupdate", tick);
   seek();
   if (!video.paused) play();
@@ -77,6 +91,7 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
     video.removeEventListener("loadedmetadata", seek);
     video.removeEventListener("play", play);
     video.removeEventListener("seeking", seek);
+    video.removeEventListener("seeked", settle);
     video.removeEventListener("timeupdate", tick);
   };
 }
