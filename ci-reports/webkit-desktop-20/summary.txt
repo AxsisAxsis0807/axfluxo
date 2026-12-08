@@ -1,0 +1,22 @@
+project=webkit variant=desktop runs=20/20
+playwright_exit=unknown failed=1
+run 1: passed 6526ms
+run 1: passed 4687ms
+run 1: passed 4520ms
+run 1: passed 4693ms
+run 1: passed 4981ms
+run 1: passed 4923ms
+run 1: passed 4898ms
+run 1: passed 4768ms
+run 1: passed 4738ms
+run 1: passed 4759ms
+run 1: passed 4789ms
+run 1: passed 4552ms
+run 1: failed 7775ms :: Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeCloseTo[2m([22m[32mexpected[39m[2m, [22mprecision[2m)[22m
+run 1: passed 4809ms
+run 1: passed 4612ms
+run 1: passed 4750ms
+run 1: passed 4940ms
+run 1: passed 4732ms
+run 1: passed 4584ms
+run 1: passed 4972ms
