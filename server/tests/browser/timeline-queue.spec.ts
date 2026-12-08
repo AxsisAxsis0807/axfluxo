@@ -155,6 +155,36 @@ for (const mobile of [false, true])
     };
     await snapshot("before-zero");
     await video.evaluate((v: HTMLVideoElement) => {
+      const descriptor = Object.getOwnPropertyDescriptor(
+        HTMLMediaElement.prototype,
+        "currentTime",
+      )!;
+      const log: unknown[] = [];
+      Object.defineProperty(v, "currentTime", {
+        configurable: true,
+        get() {
+          return descriptor.get!.call(this);
+        },
+        set(value: number) {
+          log.push(["set", value, Math.round(performance.now())]);
+          descriptor.set!.call(this, value);
+        },
+      });
+      for (const type of ["seeking", "seeked", "play", "pause"])
+        v.addEventListener(type, () =>
+          log.push([type, descriptor.get!.call(v), Math.round(performance.now())]),
+        );
+      const node = document.querySelector('[data-testid="video-timeline"]');
+      node?.addEventListener("scroll", () =>
+        log.push([
+          "scroll",
+          (node as HTMLElement).scrollLeft,
+          Math.round(performance.now()),
+        ]),
+      );
+      (window as unknown as { __mediaLog: unknown[] }).__mediaLog = log;
+    });
+    await video.evaluate((v: HTMLVideoElement) => {
       v.currentTime = 0;
     });
     let zeroFailure: unknown;
@@ -169,7 +199,11 @@ for (const mobile of [false, true])
       zeroFailure = error;
     }
     if (zeroFailure) {
+      const mediaLog = await video.evaluate(
+        () => (window as unknown as { __mediaLog: string[][] }).__mediaLog,
+      );
       console.log(`ZERO-SEEK TRACE\n${samples.join("\n")}`);
+      console.log(`MEDIA LOG\n${mediaLog.map((e) => e.join(" ")).join("\n")}`);
       throw zeroFailure;
     }
     await page
