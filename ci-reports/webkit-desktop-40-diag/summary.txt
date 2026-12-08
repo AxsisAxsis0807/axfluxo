@@ -1,0 +1,2 @@
+Could not read /tmp/stress-report.json: ENOENT: no such file or directory, open '/tmp/stress-report.json'
+Playwright exit code: unknown
