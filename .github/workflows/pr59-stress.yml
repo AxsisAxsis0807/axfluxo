@@ -18,10 +18,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: webkit-desktop-40-diag
+          - name: webkit-desktop-120-diag
             project: webkit
             variant: desktop
-            repeat: 40
+            repeat: 120
     steps:
       - uses: actions/checkout@v4
         with:

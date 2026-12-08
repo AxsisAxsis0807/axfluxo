@@ -166,7 +166,16 @@ for (const mobile of [false, true])
           return descriptor.get!.call(this);
         },
         set(value: number) {
-          log.push(["set", value, Math.round(performance.now())]);
+          log.push([
+            "set",
+            String(value),
+            String(Math.round(performance.now())),
+            (new Error().stack ?? "")
+              .split("\n")
+              .slice(1, 5)
+              .map((line) => line.trim().replace(/\s+/g, " "))
+              .join(" | "),
+          ]);
           descriptor.set!.call(this, value);
         },
       });
