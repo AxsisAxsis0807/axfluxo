@@ -65,16 +65,23 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
     timer = setTimeout(() => {
       timer = null;
       if (correction === null) return;
+      // While a seek is in flight the decoder can report the target position
+      // for a moment. Do not take that as the edge being reached, or a dropped
+      // seek would lose the correction before 'seeked' can retry it.
+      if (video.seeking) {
+        if (attempts >= MAX_ATTEMPTS || Date.now() > deadline) {
+          stop();
+          return;
+        }
+        retryLater();
+        return;
+      }
       if (near(correction, video.currentTime)) {
         stop();
         return;
       }
       if (attempts >= MAX_ATTEMPTS || Date.now() > deadline) {
         stop();
-        return;
-      }
-      if (video.seeking) {
-        retryLater();
         return;
       }
       attempts++;

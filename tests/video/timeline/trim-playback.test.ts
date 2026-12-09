@@ -226,6 +226,54 @@ it("holds no correction after the listeners are released", () => {
     vi.unstubAllGlobals();
   }
 });
+it("keeps the correction when the decoder reports the target while still seeking", () => {
+  // The decoder can report the target position for a moment while a seek is
+  // in flight. The retry timer must not take that as the edge being reached.
+  // If it does, a dropped seek loses the correction before 'seeked' retries.
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.useFakeTimers();
+  try {
+    const target = new EventTarget();
+    let time = 0,
+      seeking = false;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      seeking: { get: () => seeking },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 1, end: 6 },
+    ]);
+    expect(time).toBe(1);
+    // The browser drops the seek and reports the old position.
+    time = 2.067187967;
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(1);
+    // The retry write starts a seek. The decoder reports the target before
+    // the seek finishes, so the edge is not reached yet.
+    seeking = true;
+    time = 1;
+    vi.advanceTimersByTime(40);
+    expect(time).toBe(1);
+    // The seek fails again and reports the old position.
+    seeking = false;
+    time = 2.067187967;
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(1);
+    release();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
 it("does not repeatedly seek to an already reached end boundary", () => {
   vi.stubGlobal("cancelAnimationFrame", () => {});
   try {
