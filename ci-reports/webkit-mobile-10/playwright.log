@@ -2,24 +2,24 @@
 Running 10 tests using 1 worker
 
 
-  ✓   1 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (4.7s)
+  ✓   1 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (7.1s)
 
-  ✓   2 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (3.0s)
+  ✓   2 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.7s)
 
-  ✓   3 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.8s)
+  ✓   3 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.6s)
 
-  ✓   4 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (3.0s)
+  ✓   4 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.7s)
 
-  ✓   5 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (3.1s)
+  ✓   5 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.6s)
 
-  ✓   6 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.8s)
+  ✓   6 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.6s)
 
-  ✓   7 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.9s)
+  ✓   7 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.6s)
 
-  ✓   8 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (3.1s)
+  ✓   8 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.6s)
 
-  ✓   9 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.9s)
+  ✓   9 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.5s)
 
-  ✓  10 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.7s)
+  ✓  10 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.6s)
 
-  10 passed (43.9s)
+  10 passed (41.5s)
