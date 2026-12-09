@@ -1,22 +1,22 @@
 project=webkit variant=desktop runs=20/20
-playwright_exit=unknown failed=2
-run 1: passed 9508ms
-run 1: passed 4906ms
-run 1: passed 4761ms
-run 1: passed 4845ms
-run 1: passed 4537ms
-run 1: passed 4632ms
-run 1: passed 4687ms
-run 1: passed 4835ms
-run 1: passed 4621ms
-run 1: passed 4440ms
-run 1: failed 8589ms :: Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeCloseTo[2m([22m[32mexpected[39m[2m, [22mprecision[2m)[22m
-run 1: passed 4685ms
-run 1: passed 4679ms
-run 1: passed 4665ms
+playwright_exit=0 failed=0
+run 1: passed 5871ms
+run 1: passed 4606ms
+run 1: passed 4864ms
+run 1: passed 4735ms
+run 1: passed 4705ms
 run 1: passed 4627ms
-run 1: failed 8759ms :: Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeCloseTo[2m([22m[32mexpected[39m[2m, [22mprecision[2m)[22m
-run 1: passed 4883ms
-run 1: passed 4909ms
-run 1: passed 4840ms
-run 1: passed 4706ms
+run 1: passed 4541ms
+run 1: passed 4753ms
+run 1: passed 4681ms
+run 1: passed 4652ms
+run 1: passed 4702ms
+run 1: passed 4723ms
+run 1: passed 4612ms
+run 1: passed 4623ms
+run 1: passed 4608ms
+run 1: passed 4532ms
+run 1: passed 4680ms
+run 1: passed 4553ms
+run 1: passed 4586ms
+run 1: passed 4776ms
