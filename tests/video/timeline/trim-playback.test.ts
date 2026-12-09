@@ -274,6 +274,49 @@ it("keeps the correction when the decoder reports the target while still seeking
     vi.unstubAllGlobals();
   }
 });
+it("retries the clamp while a superseded seek is still in flight", () => {
+  // A dropped seek must still get the bounded retry when the decoder reports
+  // a stale position before it reports the seek as finished.
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.useFakeTimers();
+  try {
+    const target = new EventTarget();
+    let time = 0,
+      seeking = false;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      seeking: { get: () => seeking },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 2, end: 6 },
+    ]);
+    expect(time).toBe(2);
+    time = 3;
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(2);
+    seeking = true;
+    time = 3;
+    vi.advanceTimersByTime(40);
+    expect(time).toBe(2);
+    seeking = false;
+    time = 2;
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(2);
+    release();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
 it("does not repeatedly seek to an already reached end boundary", () => {
   vi.stubGlobal("cancelAnimationFrame", () => {});
   try {
