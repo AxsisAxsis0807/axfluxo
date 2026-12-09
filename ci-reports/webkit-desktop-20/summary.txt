@@ -1,22 +1,22 @@
 project=webkit variant=desktop runs=20/20
-playwright_exit=unknown failed=1
-run 1: passed 8076ms
-run 1: passed 4510ms
-run 1: passed 4500ms
-run 1: passed 4331ms
-run 1: passed 4404ms
-run 1: passed 4417ms
-run 1: failed 5831ms :: Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeCloseTo[2m([22m[32mexpected[39m[2m, [22mprecision[2m)[22m
-run 1: passed 4680ms
-run 1: passed 4574ms
-run 1: passed 4743ms
-run 1: passed 4439ms
-run 1: passed 4536ms
-run 1: passed 4600ms
-run 1: passed 4496ms
-run 1: passed 4265ms
-run 1: passed 4678ms
-run 1: passed 4559ms
-run 1: passed 4543ms
-run 1: passed 4532ms
-run 1: passed 4492ms
+playwright_exit=0 failed=0
+run 1: passed 7463ms
+run 1: passed 2930ms
+run 1: passed 2864ms
+run 1: passed 2750ms
+run 1: passed 2687ms
+run 1: passed 2708ms
+run 1: passed 2911ms
+run 1: passed 3002ms
+run 1: passed 2788ms
+run 1: passed 2999ms
+run 1: passed 2896ms
+run 1: passed 3063ms
+run 1: passed 3034ms
+run 1: passed 2870ms
+run 1: passed 2906ms
+run 1: passed 2892ms
+run 1: passed 2997ms
+run 1: passed 3107ms
+run 1: passed 2964ms
+run 1: passed 2789ms
