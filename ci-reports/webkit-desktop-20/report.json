@@ -28,24 +28,24 @@
     "maxFailures": 0,
     "metadata": {
       "ci": {
-        "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
-        "commitHash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
-        "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48190918319"
+        "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/b5bb5e2c1d1508657f1c214d4062532e951116f2",
+        "commitHash": "b5bb5e2c1d1508657f1c214d4062532e951116f2",
+        "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48256302279"
       },
       "gitCommit": {
-        "shortHash": "6d9fdf5",
-        "hash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
-        "subject": "Re-apply a dropped trim clamp after the decoder settles",
-        "body": "Re-apply a dropped trim clamp after the decoder settles\n",
+        "shortHash": "b5bb5e2",
+        "hash": "b5bb5e2c1d1508657f1c214d4062532e951116f2",
+        "subject": "Keep the trim clamp across superseded WebKit seeks",
+        "body": "Keep the trim clamp across superseded WebKit seeks\n",
         "author": {
           "name": "Codebuff",
           "email": "noreply@codebuff.com",
-          "time": 1796773972000
+          "time": 1796802938000
         },
         "committer": {
           "name": "Codebuff",
           "email": "noreply@codebuff.com",
-          "time": 1796773984000
+          "time": 1796802984000
         },
         "branch": "ci/pr59-stress-check"
       },
@@ -59,24 +59,24 @@
         "retries": 0,
         "metadata": {
           "ci": {
-            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
-            "commitHash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
-            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48190918319"
+            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/b5bb5e2c1d1508657f1c214d4062532e951116f2",
+            "commitHash": "b5bb5e2c1d1508657f1c214d4062532e951116f2",
+            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48256302279"
           },
           "gitCommit": {
-            "shortHash": "6d9fdf5",
-            "hash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
-            "subject": "Re-apply a dropped trim clamp after the decoder settles",
-            "body": "Re-apply a dropped trim clamp after the decoder settles\n",
+            "shortHash": "b5bb5e2",
+            "hash": "b5bb5e2c1d1508657f1c214d4062532e951116f2",
+            "subject": "Keep the trim clamp across superseded WebKit seeks",
+            "body": "Keep the trim clamp across superseded WebKit seeks\n",
             "author": {
               "name": "Codebuff",
               "email": "noreply@codebuff.com",
-              "time": 1796773972000
+              "time": 1796802938000
             },
             "committer": {
               "name": "Codebuff",
               "email": "noreply@codebuff.com",
-              "time": 1796773984000
+              "time": 1796802984000
             },
             "branch": "ci/pr59-stress-check"
           },
@@ -97,24 +97,24 @@
         "retries": 0,
         "metadata": {
           "ci": {
-            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
-            "commitHash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
-            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48190918319"
+            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/b5bb5e2c1d1508657f1c214d4062532e951116f2",
+            "commitHash": "b5bb5e2c1d1508657f1c214d4062532e951116f2",
+            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48256302279"
           },
           "gitCommit": {
-            "shortHash": "6d9fdf5",
-            "hash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
-            "subject": "Re-apply a dropped trim clamp after the decoder settles",
-            "body": "Re-apply a dropped trim clamp after the decoder settles\n",
+            "shortHash": "b5bb5e2",
+            "hash": "b5bb5e2c1d1508657f1c214d4062532e951116f2",
+            "subject": "Keep the trim clamp across superseded WebKit seeks",
+            "body": "Keep the trim clamp across superseded WebKit seeks\n",
             "author": {
               "name": "Codebuff",
               "email": "noreply@codebuff.com",
-              "time": 1796773972000
+              "time": 1796802938000
             },
             "committer": {
               "name": "Codebuff",
               "email": "noreply@codebuff.com",
-              "time": 1796773984000
+              "time": 1796802984000
             },
             "branch": "ci/pr59-stress-check"
           },
@@ -139,24 +139,24 @@
         "retries": 0,
         "metadata": {
           "ci": {
-            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
-            "commitHash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
-            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48190918319"
+            "commitHref": "https://github.com/AxsisAxsis0807/axfluxo/commit/b5bb5e2c1d1508657f1c214d4062532e951116f2",
+            "commitHash": "b5bb5e2c1d1508657f1c214d4062532e951116f2",
+            "buildHref": "https://github.com/AxsisAxsis0807/axfluxo/actions/runs/48256302279"
           },
           "gitCommit": {
-            "shortHash": "6d9fdf5",
-            "hash": "6d9fdf5d93fc7ccee168769bcb96daa5375d8afa",
-            "subject": "Re-apply a dropped trim clamp after the decoder settles",
-            "body": "Re-apply a dropped trim clamp after the decoder settles\n",
+            "shortHash": "b5bb5e2",
+            "hash": "b5bb5e2c1d1508657f1c214d4062532e951116f2",
+            "subject": "Keep the trim clamp across superseded WebKit seeks",
+            "body": "Keep the trim clamp across superseded WebKit seeks\n",
             "author": {
               "name": "Codebuff",
               "email": "noreply@codebuff.com",
-              "time": 1796773972000
+              "time": 1796802938000
             },
             "committer": {
               "name": "Codebuff",
               "email": "noreply@codebuff.com",
-              "time": 1796773984000
+              "time": 1796802984000
             },
             "branch": "ci/pr59-stress-check"
           },
@@ -235,7 +235,7 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 7038,
+                  "duration": 9508,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -244,7 +244,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:55:13.299Z",
+                  "startTime": "2026-12-09T07:59:02.855Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -273,7 +273,7 @@
                   "workerIndex": 1,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3692,
+                  "duration": 4906,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -282,7 +282,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:55:21.854Z",
+                  "startTime": "2026-12-09T07:59:15.054Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -311,7 +311,7 @@
                   "workerIndex": 2,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3048,
+                  "duration": 4761,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -320,7 +320,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:55:26.388Z",
+                  "startTime": "2026-12-09T07:59:21.398Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -349,7 +349,7 @@
                   "workerIndex": 3,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3284,
+                  "duration": 4845,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -358,7 +358,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:55:30.274Z",
+                  "startTime": "2026-12-09T07:59:27.631Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -387,7 +387,7 @@
                   "workerIndex": 4,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3188,
+                  "duration": 4537,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -396,7 +396,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:55:34.437Z",
+                  "startTime": "2026-12-09T07:59:33.891Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -425,7 +425,7 @@
                   "workerIndex": 5,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3251,
+                  "duration": 4632,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -434,7 +434,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:55:38.463Z",
+                  "startTime": "2026-12-09T07:59:39.804Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -463,7 +463,7 @@
                   "workerIndex": 6,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3159,
+                  "duration": 4687,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -472,7 +472,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:55:42.545Z",
+                  "startTime": "2026-12-09T07:59:45.855Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -501,7 +501,7 @@
                   "workerIndex": 7,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3243,
+                  "duration": 4835,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -510,7 +510,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:55:46.558Z",
+                  "startTime": "2026-12-09T07:59:52.023Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -539,7 +539,7 @@
                   "workerIndex": 8,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3086,
+                  "duration": 4621,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -548,7 +548,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:55:50.636Z",
+                  "startTime": "2026-12-09T07:59:58.279Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -577,7 +577,7 @@
                   "workerIndex": 9,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3092,
+                  "duration": 4440,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -586,7 +586,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:55:54.606Z",
+                  "startTime": "2026-12-09T08:00:04.324Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -601,7 +601,7 @@
         },
         {
           "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
-          "ok": true,
+          "ok": false,
           "tags": [],
           "tests": [
             {
@@ -614,9 +614,28 @@
                 {
                   "workerIndex": 10,
                   "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 3130,
-                  "errors": [],
+                  "status": "failed",
+                  "duration": 8589,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeCloseTo\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m, \u001b[22mprecision\u001b[2m)\u001b[22m\n\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m2.024789547\u001b[39m\n\nExpected precision:    1\nExpected difference: < \u001b[32m0.05\u001b[39m\nReceived difference:   \u001b[31m1.0247895470000001\u001b[39m\n\nCall Log:\n- Timeout 5000ms exceeded while waiting on the predicate",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeCloseTo\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m, \u001b[22mprecision\u001b[2m)\u001b[22m\n\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m2.024789547\u001b[39m\n\nExpected precision:    1\nExpected difference: < \u001b[32m0.05\u001b[39m\nReceived difference:   \u001b[31m1.0247895470000001\u001b[39m\n\nCall Log:\n- Timeout 5000ms exceeded while waiting on the predicate\n    at /home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts:143:8",
+                    "location": {
+                      "file": "/home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts",
+                      "column": 8,
+                      "line": 143
+                    },
+                    "snippet": "\u001b[0m \u001b[90m 141 |\u001b[39m     \u001b[36mawait\u001b[39m expect\n \u001b[90m 142 |\u001b[39m       \u001b[33m.\u001b[39mpoll(() \u001b[33m=>\u001b[39m video\u001b[33m.\u001b[39mevaluate((v\u001b[33m:\u001b[39m \u001b[33mHTMLVideoElement\u001b[39m) \u001b[33m=>\u001b[39m v\u001b[33m.\u001b[39mcurrentTime))\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 143 |\u001b[39m       \u001b[33m.\u001b[39mtoBeCloseTo(\u001b[35m1\u001b[39m\u001b[33m,\u001b[39m \u001b[35m1\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m        \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 144 |\u001b[39m     \u001b[36mawait\u001b[39m page\n \u001b[90m 145 |\u001b[39m       \u001b[33m.\u001b[39mgetByRole(\u001b[32m\"button\"\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[32m\"拡大\"\u001b[39m\u001b[33m,\u001b[39m exact\u001b[33m:\u001b[39m \u001b[36mtrue\u001b[39m })\n \u001b[90m 146 |\u001b[39m       \u001b[33m.\u001b[39mclick({ clickCount\u001b[33m:\u001b[39m \u001b[35m3\u001b[39m })\u001b[33m;\u001b[39m\u001b[0m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts",
+                        "column": 8,
+                        "line": 143
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeCloseTo\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m, \u001b[22mprecision\u001b[2m)\u001b[22m\n\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m2.024789547\u001b[39m\n\nExpected precision:    1\nExpected difference: < \u001b[32m0.05\u001b[39m\nReceived difference:   \u001b[31m1.0247895470000001\u001b[39m\n\nCall Log:\n- Timeout 5000ms exceeded while waiting on the predicate\n\n  141 |     await expect\n  142 |       .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))\n> 143 |       .toBeCloseTo(1, 1);\n      |        ^\n  144 |     await page\n  145 |       .getByRole(\"button\", { name: \"拡大\", exact: true })\n  146 |       .click({ clickCount: 3 });\n    at /home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts:143:8"
+                    }
+                  ],
                   "stdout": [],
                   "stderr": [
                     {
@@ -624,12 +643,28 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:55:58.539Z",
+                  "startTime": "2026-12-09T08:00:10.157Z",
                   "annotations": [],
-                  "attachments": []
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/home/runner/work/axfluxo/axfluxo/test-results/video-browser/timeline-queue-trim-clamps-00bdf-back-can-re-expand-desktop--webkit-repeat10/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/home/runner/work/axfluxo/axfluxo/test-results/video-browser/timeline-queue-trim-clamps-00bdf-back-can-re-expand-desktop--webkit-repeat10/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts",
+                    "column": 8,
+                    "line": 143
+                  }
                 }
               ],
-              "status": "expected"
+              "status": "unexpected"
             }
           ],
           "id": "a96d18dda1722519d1e5-f28a9c68532969917702",
@@ -653,7 +688,7 @@
                   "workerIndex": 11,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3191,
+                  "duration": 4685,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -662,7 +697,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:56:02.537Z",
+                  "startTime": "2026-12-09T08:00:20.305Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -691,7 +726,7 @@
                   "workerIndex": 12,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3253,
+                  "duration": 4679,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -700,7 +735,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:56:06.547Z",
+                  "startTime": "2026-12-09T08:00:26.392Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -729,7 +764,7 @@
                   "workerIndex": 13,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3115,
+                  "duration": 4665,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -738,7 +773,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:56:10.641Z",
+                  "startTime": "2026-12-09T08:00:32.452Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -767,7 +802,7 @@
                   "workerIndex": 14,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3153,
+                  "duration": 4627,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -776,7 +811,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:56:14.612Z",
+                  "startTime": "2026-12-09T08:00:38.577Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -791,7 +826,7 @@
         },
         {
           "title": "trim clamps seeks, scroll and playback; can re-expand (desktop)",
-          "ok": true,
+          "ok": false,
           "tags": [],
           "tests": [
             {
@@ -804,9 +839,28 @@
                 {
                   "workerIndex": 15,
                   "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 3103,
-                  "errors": [],
+                  "status": "failed",
+                  "duration": 8759,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeCloseTo\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m, \u001b[22mprecision\u001b[2m)\u001b[22m\n\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m2.023276126\u001b[39m\n\nExpected precision:    1\nExpected difference: < \u001b[32m0.05\u001b[39m\nReceived difference:   \u001b[31m1.0232761259999998\u001b[39m\n\nCall Log:\n- Timeout 5000ms exceeded while waiting on the predicate",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeCloseTo\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m, \u001b[22mprecision\u001b[2m)\u001b[22m\n\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m2.023276126\u001b[39m\n\nExpected precision:    1\nExpected difference: < \u001b[32m0.05\u001b[39m\nReceived difference:   \u001b[31m1.0232761259999998\u001b[39m\n\nCall Log:\n- Timeout 5000ms exceeded while waiting on the predicate\n    at /home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts:143:8",
+                    "location": {
+                      "file": "/home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts",
+                      "column": 8,
+                      "line": 143
+                    },
+                    "snippet": "\u001b[0m \u001b[90m 141 |\u001b[39m     \u001b[36mawait\u001b[39m expect\n \u001b[90m 142 |\u001b[39m       \u001b[33m.\u001b[39mpoll(() \u001b[33m=>\u001b[39m video\u001b[33m.\u001b[39mevaluate((v\u001b[33m:\u001b[39m \u001b[33mHTMLVideoElement\u001b[39m) \u001b[33m=>\u001b[39m v\u001b[33m.\u001b[39mcurrentTime))\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 143 |\u001b[39m       \u001b[33m.\u001b[39mtoBeCloseTo(\u001b[35m1\u001b[39m\u001b[33m,\u001b[39m \u001b[35m1\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m        \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 144 |\u001b[39m     \u001b[36mawait\u001b[39m page\n \u001b[90m 145 |\u001b[39m       \u001b[33m.\u001b[39mgetByRole(\u001b[32m\"button\"\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[32m\"拡大\"\u001b[39m\u001b[33m,\u001b[39m exact\u001b[33m:\u001b[39m \u001b[36mtrue\u001b[39m })\n \u001b[90m 146 |\u001b[39m       \u001b[33m.\u001b[39mclick({ clickCount\u001b[33m:\u001b[39m \u001b[35m3\u001b[39m })\u001b[33m;\u001b[39m\u001b[0m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts",
+                        "column": 8,
+                        "line": 143
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeCloseTo\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m, \u001b[22mprecision\u001b[2m)\u001b[22m\n\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m2.023276126\u001b[39m\n\nExpected precision:    1\nExpected difference: < \u001b[32m0.05\u001b[39m\nReceived difference:   \u001b[31m1.0232761259999998\u001b[39m\n\nCall Log:\n- Timeout 5000ms exceeded while waiting on the predicate\n\n  141 |     await expect\n  142 |       .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))\n> 143 |       .toBeCloseTo(1, 1);\n      |        ^\n  144 |     await page\n  145 |       .getByRole(\"button\", { name: \"拡大\", exact: true })\n  146 |       .click({ clickCount: 3 });\n    at /home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts:143:8"
+                    }
+                  ],
                   "stdout": [],
                   "stderr": [
                     {
@@ -814,12 +868,28 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:56:18.601Z",
+                  "startTime": "2026-12-09T08:00:44.610Z",
                   "annotations": [],
-                  "attachments": []
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/home/runner/work/axfluxo/axfluxo/test-results/video-browser/timeline-queue-trim-clamps-00bdf-back-can-re-expand-desktop--webkit-repeat15/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/home/runner/work/axfluxo/axfluxo/test-results/video-browser/timeline-queue-trim-clamps-00bdf-back-can-re-expand-desktop--webkit-repeat15/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts",
+                    "column": 8,
+                    "line": 143
+                  }
                 }
               ],
-              "status": "expected"
+              "status": "unexpected"
             }
           ],
           "id": "a96d18dda1722519d1e5-72aa90ca3c2e5bc18260",
@@ -843,7 +913,7 @@
                   "workerIndex": 16,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3077,
+                  "duration": 4883,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -852,7 +922,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:56:22.559Z",
+                  "startTime": "2026-12-09T08:00:54.922Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -881,7 +951,7 @@
                   "workerIndex": 17,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3186,
+                  "duration": 4909,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -890,7 +960,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:56:26.486Z",
+                  "startTime": "2026-12-09T08:01:01.179Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -919,7 +989,7 @@
                   "workerIndex": 18,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3107,
+                  "duration": 4840,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -928,7 +998,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:56:30.519Z",
+                  "startTime": "2026-12-09T08:01:07.502Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -957,7 +1027,7 @@
                   "workerIndex": 19,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3197,
+                  "duration": 4706,
                   "errors": [],
                   "stdout": [],
                   "stderr": [
@@ -966,7 +1036,7 @@
                     }
                   ],
                   "retry": 0,
-                  "startTime": "2026-12-08T23:56:34.497Z",
+                  "startTime": "2026-12-09T08:01:13.752Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -984,11 +1054,11 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-12-08T23:55:12.935Z",
-    "duration": 85347.73000000001,
-    "expected": 20,
+    "startTime": "2026-12-09T07:59:02.268Z",
+    "duration": 137151.481,
+    "expected": 18,
     "skipped": 0,
-    "unexpected": 0,
+    "unexpected": 2,
     "flaky": 0
   }
 }
