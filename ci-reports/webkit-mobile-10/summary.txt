@@ -1,12 +1,12 @@
 project=webkit variant=mobile runs=10/10
 playwright_exit=0 failed=0
-run 1: passed 5463ms
-run 1: passed 2993ms
-run 1: passed 3022ms
-run 1: passed 3031ms
-run 1: passed 3121ms
-run 1: passed 3133ms
-run 1: passed 3050ms
-run 1: passed 3108ms
-run 1: passed 2909ms
-run 1: passed 3039ms
+run 1: passed 4653ms
+run 1: passed 2969ms
+run 1: passed 2801ms
+run 1: passed 2994ms
+run 1: passed 3085ms
+run 1: passed 2804ms
+run 1: passed 2863ms
+run 1: passed 3146ms
+run 1: passed 2907ms
+run 1: passed 2709ms
