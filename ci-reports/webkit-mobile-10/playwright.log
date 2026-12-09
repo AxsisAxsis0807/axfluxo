@@ -2,24 +2,60 @@
 Running 10 tests using 1 worker
 
 
-  ✓   1 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (7.1s)
+  ✓   1 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (4.2s)
 
   ✓   2 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.7s)
 
   ✓   3 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.6s)
 
-  ✓   4 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.7s)
+  ✓   4 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.5s)
 
   ✓   5 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.6s)
 
-  ✓   6 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.6s)
+  ✘   6 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (7.1s)
 
-  ✓   7 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.6s)
+  ✓   7 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.8s)
 
-  ✓   8 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.6s)
+  ✓   8 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.7s)
 
-  ✓   9 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.5s)
+  ✓   9 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.7s)
 
-  ✓  10 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.6s)
+  ✓  10 [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) (2.7s)
 
-  10 passed (41.5s)
+
+  1) [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) 
+
+    Error: expect(received).toBeCloseTo(expected, precision)
+
+    Expected: 1
+    Received: 2.097543692
+
+    Expected precision:    1
+    Expected difference: < 0.05
+    Received difference:   1.097543692
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      141 |     await expect
+      142 |       .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    > 143 |       .toBeCloseTo(1, 1);
+          |        ^
+      144 |     await page
+      145 |       .getByRole("button", { name: "拡大", exact: true })
+      146 |       .click({ clickCount: 3 });
+        at /home/runner/work/axfluxo/axfluxo/server/tests/browser/timeline-queue.spec.ts:143:8
+
+    Error Context: test-results/video-browser/timeline-queue-trim-clamps-b2224-yback-can-re-expand-mobile--webkit-repeat5/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/video-browser/timeline-queue-trim-clamps-b2224-yback-can-re-expand-mobile--webkit-repeat5/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/video-browser/timeline-queue-trim-clamps-b2224-yback-can-re-expand-mobile--webkit-repeat5/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [webkit] › server/tests/browser/timeline-queue.spec.ts:56:3 › trim clamps seeks, scroll and playback; can re-expand (mobile) 
+  9 passed (42.7s)
