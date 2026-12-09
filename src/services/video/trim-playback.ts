@@ -32,23 +32,45 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
   const start = ranges[0].start,
     end = ranges.at(-1)!.end;
   // WebKit can drop a seek that replaces one still in flight and then report
-  // the old position as settled. Keep the edge we asked for so 'seeked' can
-  // ask once more after the decoder is idle.
+  // the old position as settled. Keep the edge we asked for across the
+  // 'seeking' events of that seek, so 'seeked' can ask once more after the
+  // decoder is idle. Drop it for a real user seek, and retry only once.
   let correction: number | null = null;
+  let retried = false;
+  const write = (target: number) => {
+    correction = target;
+    retried = false;
+    video.currentTime = target;
+  };
   const seek = () => {
     if (video.readyState === 0) return;
     const target = clampToTrim(video.currentTime, ranges);
-    if (Math.abs(target - video.currentTime) > 0.00001) {
-      correction = target;
-      video.currentTime = target;
-    } else correction = null;
+    if (correction !== null) {
+      if (Math.abs(video.currentTime - correction) <= 0.00001) return;
+      // A new position inside the trim area is a user seek; do not fight it.
+      if (target === video.currentTime) {
+        correction = null;
+        return;
+      }
+      // Still outside the trim area: wait for 'seeked' to retry once. Do not
+      // write the same edge again, or a sync 'seeking' would loop forever.
+      if (target === correction) return;
+    }
+    if (Math.abs(target - video.currentTime) > 0.00001) write(target);
   };
   const settle = () => {
     if (correction === null) return;
-    const target = correction;
-    correction = null;
-    if (Math.abs(target - video.currentTime) > 0.00001)
-      video.currentTime = target;
+    if (Math.abs(correction - video.currentTime) <= 0.00001) {
+      correction = null;
+      return;
+    }
+    if (retried) {
+      // The browser dropped the edge twice; stop instead of looping.
+      correction = null;
+      return;
+    }
+    retried = true;
+    video.currentTime = correction;
   };
   const tick = () => {
     if (video.currentTime >= end) {
@@ -87,6 +109,8 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
   seek();
   if (!video.paused) play();
   return () => {
+    correction = null;
+    retried = false;
     cancelAnimationFrame(frame);
     video.removeEventListener("loadedmetadata", seek);
     video.removeEventListener("play", play);

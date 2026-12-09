@@ -82,6 +82,143 @@ it("re-applies the clamp when the browser drops a superseded seek", () => {
     vi.unstubAllGlobals();
   }
 });
+it("keeps the trim edge across repeated 'seeking' events before a stale 'seeked'", () => {
+  // Event order taken from the WebKit failure log: currentTime 0, clamped to 1,
+  // two 'seeking' events at the edge, then 'seeked' at the old position
+  // 2.067187967. The playhead must still land on the edge.
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  try {
+    const target = new EventTarget();
+    let time = 0;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 1, end: 6 },
+    ]);
+    expect(time).toBe(1);
+    target.dispatchEvent(new Event("seeking"));
+    target.dispatchEvent(new Event("seeking"));
+    expect(time).toBe(1);
+    time = 2.067187967;
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(1);
+    release();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it("lets a new user seek inside the trim area replace a pending correction", () => {
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  try {
+    const target = new EventTarget();
+    let time = 0,
+      writes = 0;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+          writes++;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 1, end: 6 },
+    ]);
+    expect(writes).toBe(1);
+    time = 3;
+    target.dispatchEvent(new Event("seeking"));
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(3);
+    expect(writes).toBe(1);
+    release();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it("retries a dropped clamp once and does not loop", () => {
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  try {
+    const target = new EventTarget();
+    let time = 0,
+      writes = 0;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+          writes++;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 1, end: 6 },
+    ]);
+    target.dispatchEvent(new Event("seeking"));
+    target.dispatchEvent(new Event("seeking"));
+    expect(writes).toBe(1);
+    time = 2.067187967;
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(1);
+    expect(writes).toBe(2);
+    time = 2.067187967;
+    target.dispatchEvent(new Event("seeked"));
+    expect(writes).toBe(2);
+    release();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it("holds no correction after the listeners are released", () => {
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  try {
+    const target = new EventTarget();
+    let time = 0,
+      writes = 0;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+          writes++;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 1, end: 6 },
+    ]);
+    release();
+    time = 0.5;
+    target.dispatchEvent(new Event("seeking"));
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(0.5);
+    expect(writes).toBe(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 it("does not repeatedly seek to an already reached end boundary", () => {
   vi.stubGlobal("cancelAnimationFrame", () => {});
   try {
