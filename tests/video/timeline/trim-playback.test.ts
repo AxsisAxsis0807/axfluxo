@@ -150,7 +150,7 @@ it("lets a new user seek inside the trim area replace a pending correction", () 
     vi.unstubAllGlobals();
   }
 });
-it("retries a dropped clamp once and does not loop", () => {
+it("bounds the retries of a dropped clamp and does not loop", () => {
   vi.stubGlobal("cancelAnimationFrame", () => {});
   try {
     const target = new EventTarget();
@@ -179,9 +179,16 @@ it("retries a dropped clamp once and does not loop", () => {
     target.dispatchEvent(new Event("seeked"));
     expect(time).toBe(1);
     expect(writes).toBe(2);
+    // The browser drops the edge again and again: retries must stop.
+    for (let i = 0; i < 12; i++) {
+      time = 2.067187967;
+      target.dispatchEvent(new Event("seeked"));
+    }
+    expect(writes).toBeLessThanOrEqual(8);
+    const settled = writes;
     time = 2.067187967;
     target.dispatchEvent(new Event("seeked"));
-    expect(writes).toBe(2);
+    expect(writes).toBe(settled);
     release();
   } finally {
     vi.unstubAllGlobals();

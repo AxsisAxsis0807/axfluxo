@@ -33,44 +33,86 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
     end = ranges.at(-1)!.end;
   // WebKit can drop a seek that replaces one still in flight and then report
   // the old position as settled. Keep the edge we asked for across the
-  // 'seeking' events of that seek, so 'seeked' can ask once more after the
-  // decoder is idle. Drop it for a real user seek, and retry only once.
+  // 'seeking' events of that seek, so 'seeked' can ask again after the decoder
+  // is idle. A new user seek drops it, and the retries are bounded.
   let correction: number | null = null;
-  let retried = false;
+  let rejected: number | null = null;
+  let attempts = 0;
+  let deadline = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const MAX_ATTEMPTS = 8;
+  const near = (a: number, b: number) => Math.abs(a - b) <= 0.00001;
+  const stop = () => {
+    correction = null;
+    rejected = null;
+    attempts = 0;
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
   const write = (target: number) => {
     correction = target;
-    retried = false;
+    rejected = null;
+    attempts = 1;
+    deadline = Date.now() + 2000;
     video.currentTime = target;
+  };
+  // A write made while the decoder is still busy can be dropped too, so check
+  // the result later. The attempt count and the deadline stop the loop.
+  const retryLater = () => {
+    if (correction === null || timer !== null) return;
+    timer = setTimeout(() => {
+      timer = null;
+      if (correction === null) return;
+      if (near(correction, video.currentTime)) {
+        stop();
+        return;
+      }
+      if (attempts >= MAX_ATTEMPTS || Date.now() > deadline) {
+        stop();
+        return;
+      }
+      if (video.seeking) {
+        retryLater();
+        return;
+      }
+      attempts++;
+      video.currentTime = correction;
+      retryLater();
+    }, 40);
   };
   const seek = () => {
     if (video.readyState === 0) return;
     const target = clampToTrim(video.currentTime, ranges);
     if (correction !== null) {
-      if (Math.abs(video.currentTime - correction) <= 0.00001) return;
-      // A new position inside the trim area is a user seek; do not fight it.
+      if (near(video.currentTime, correction)) return;
       if (target === video.currentTime) {
-        correction = null;
+        // The playhead sits inside the trim area. Take it as a new user seek,
+        // unless it is the stale position WebKit echoed back to us.
+        if (rejected === null || !near(video.currentTime, rejected)) stop();
         return;
       }
-      // Still outside the trim area: wait for 'seeked' to retry once. Do not
-      // write the same edge again, or a sync 'seeking' would loop forever.
+      // Still outside the trim area: wait for 'seeked' to retry. Do not write
+      // the same edge again here, or a sync 'seeking' would loop forever.
       if (target === correction) return;
     }
-    if (Math.abs(target - video.currentTime) > 0.00001) write(target);
+    if (!near(target, video.currentTime)) write(target);
   };
   const settle = () => {
     if (correction === null) return;
-    if (Math.abs(correction - video.currentTime) <= 0.00001) {
-      correction = null;
+    if (near(correction, video.currentTime)) {
+      stop();
       return;
     }
-    if (retried) {
-      // The browser dropped the edge twice; stop instead of looping.
-      correction = null;
+    if (attempts >= MAX_ATTEMPTS || Date.now() > deadline) {
+      stop();
       return;
     }
-    retried = true;
+    rejected = video.currentTime;
+    attempts++;
     video.currentTime = correction;
+    retryLater();
   };
   const tick = () => {
     if (video.currentTime >= end) {
@@ -109,8 +151,7 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
   seek();
   if (!video.paused) play();
   return () => {
-    correction = null;
-    retried = false;
+    stop();
     cancelAnimationFrame(frame);
     video.removeEventListener("loadedmetadata", seek);
     video.removeEventListener("play", play);
