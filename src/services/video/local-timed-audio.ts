@@ -63,10 +63,11 @@ export function fitsWebAudioMp3Budget(duration: number, rate: number, channels: 
 /** Independently verify the compressed track clock before Web Audio decode.
  * This does not claim that a decoder can detect every corrupted MP3 bit.
  */
-async function inspectMp3Packets(track: InputAudioTrack, rate: number, signal: AbortSignal) {
+async function inspectMp3Packets(track: InputAudioTrack, rate: number, signal: AbortSignal, progress?: () => void) {
   let previous: number | undefined;
   for await (const packet of new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) {
     signal.throwIfAborted();
+    progress?.();
     const first = Math.round(packet.timestamp * rate);
     const end = Math.round((packet.timestamp + packet.duration) * rate);
     if (!Number.isSafeInteger(first) || !Number.isSafeInteger(end) || end <= first ||
@@ -131,8 +132,10 @@ async function* sampleSpans(
   // Bound long MP3 decoder sessions. Mediabunny seeks with codec pre-roll,
   // and every intermediate window must cover its exact sample range.
   const codec = await track.getCodec();
+  signal.throwIfAborted();
   const windowFrames = codec === "mp3" ? rate * 8 : limit - first;
   for (let windowStart = first; windowStart < limit; windowStart += windowFrames) {
+    signal.throwIfAborted();
     const windowEnd = Math.min(limit, windowStart + windowFrames);
     const sink = new AudioSampleSink(track);
     let decodedPackets = 0;
@@ -173,10 +176,14 @@ export async function inspectTimedAudio(
   naturalEnd: number | undefined,
   signal: AbortSignal,
   file?: Blob,
+  progress?: () => void,
 ): Promise<AudioIntervalPlan> {
+  signal.throwIfAborted();
   const [rate, channels] = await Promise.all([
     track.getSampleRate(), track.getNumberOfChannels(),
   ]);
+  signal.throwIfAborted();
+  progress?.();
   const first = Math.round(start * rate), limit = Math.round(end * rate);
   if (!Number.isSafeInteger(rate) || rate <= 0 ||
       !Number.isSafeInteger(channels) || channels <= 0 ||
@@ -184,13 +191,19 @@ export async function inspectTimedAudio(
       first < 0 || limit <= first)
     throw Error("音声区間または音声形式が不正です。");
   const codec = await track.getCodec();
+  signal.throwIfAborted();
+  progress?.();
   // Use the same Web Audio decoder for both short and long local WebKit MP3s.
   // Above the budget retain the previous bounded streaming path.
   if (file && codec === "mp3" && typeof OfflineAudioContext !== "undefined" &&
       typeof navigator !== "undefined" && prefersWebAudioMp3(navigator.userAgent, naturalEnd ?? end)) {
-    const packetEnd = await inspectMp3Packets(track, rate, signal);
+    const packetEnd = await inspectMp3Packets(track, rate, signal, progress);
+    signal.throwIfAborted();
+    progress?.();
     if (fitsWebAudioMp3Budget(Math.max(packetEnd, naturalEnd ?? end), rate, channels, file.size)) {
       const buffer = await decodeWebAudioMp3(file, rate, channels, packetEnd, signal);
+      signal.throwIfAborted();
+      progress?.();
       const decodedEnd = Math.min(buffer.length, limit);
       terminalAudioShortfall(codec, rate, first, limit, decodedEnd, packetEnd, naturalEnd);
       return { rate, channels, first, limit, decodedEnd, decoder: "webaudio", packetEnd };
@@ -198,13 +211,19 @@ export async function inspectTimedAudio(
   }
   if (!(await track.canDecode()))
     throw Error("このブラウザーで素材の音声をデコードできません。");
+  signal.throwIfAborted();
+  progress?.();
   let decodedEnd = first;
-  for await (const span of sampleSpans(track, first, limit, rate, channels, signal))
+  for await (const span of sampleSpans(track, first, limit, rate, channels, signal)) {
     decodedEnd = span.end;
+    progress?.();
+  }
+  signal.throwIfAborted();
   if (decodedEnd !== limit) {
     const [codec, packetEnd] = await Promise.all([
       track.getCodec(), track.computeDuration(),
     ]);
+    signal.throwIfAborted();
     terminalAudioShortfall(codec, rate, first, limit, decodedEnd, packetEnd, naturalEnd);
   }
   signal.throwIfAborted();
@@ -282,7 +301,9 @@ async function normalize(
   rate: number,
   timestamp: number,
   outputFrames: number,
+  signal: AbortSignal,
 ) {
+  signal.throwIfAborted();
   const channels = block.planes.length;
   if (
     rate === localAudioRate &&
@@ -333,6 +354,7 @@ async function normalize(
   node.connect(context.destination);
   node.start();
   const rendered = await context.startRendering();
+  signal.throwIfAborted();
   const data = new Float32Array(outputFrames * 2);
   for (let i = 0; i < 2; i++)
     data.set(
@@ -355,16 +377,27 @@ export async function* timedAudio(
   outputEnd: number,
   signal: AbortSignal,
   file?: Blob,
+  progress?: () => void,
 ) {
+  signal.throwIfAborted();
   const { rate, channels } = plan;
-  if (await track.getSampleRate() !== rate || await track.getNumberOfChannels() !== channels)
+  const actualRate = await track.getSampleRate();
+  signal.throwIfAborted();
+  const actualChannels = await track.getNumberOfChannels();
+  signal.throwIfAborted();
+  if (actualRate !== rate || actualChannels !== channels)
     throw Error("事前検査と書き出し時の音声形式が一致しません。");
+  progress?.();
   if (plan.decoder !== "webaudio" && !(await track.canDecode()))
     throw Error("このブラウザーで素材の音声をデコードできません。");
+  signal.throwIfAborted();
+  progress?.();
   let previous: AudioBlock | undefined;
   let current: AudioBlock | undefined;
   let cursor = outputStart;
   for await (const next of blocks(track, plan, signal, file)) {
+    signal.throwIfAborted();
+    progress?.();
     if (current) {
       yield await normalize(
         current,
@@ -373,12 +406,14 @@ export async function* timedAudio(
         rate,
         cursor / localAudioRate,
         localAudioRate,
+        signal,
       );
       cursor += localAudioRate;
     }
     previous = current;
     current = next;
   }
+  signal.throwIfAborted();
   if (!current || cursor >= outputEnd)
     throw Error("音声の範囲が短すぎるか、音声サンプルと一致しません。");
   yield await normalize(
@@ -388,5 +423,6 @@ export async function* timedAudio(
     rate,
     cursor / localAudioRate,
     outputEnd - cursor,
+    signal,
   );
 }

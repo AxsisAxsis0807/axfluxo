@@ -227,6 +227,217 @@ for (const scenario of [
     await expect(
       page.getByRole("region", { name: "合成プレビュー" }).locator("canvas"),
     ).toBeVisible();
+    // Refresh the exact same settings repeatedly and prove the actual media
+    // can play, not merely that a canvas or a media element exists.
+    const preview = page.getByRole("region", { name: "合成プレビュー" });
+    const media = preview.locator(mode === "all-versions" ? "audio" : "video");
+    for (let refresh = 0; refresh < 3; refresh++) {
+      if (refresh > 0) {
+        const previous = await media.elementHandle();
+        if (!previous) throw Error("Missing previous preview media");
+        await page.getByRole("button", { name: "合成プレビューを更新" }).click();
+        // Do not accidentally test playback of the previous job while the
+        // asynchronous preparation of the replacement job is still pending.
+        await expect.poll(() => previous.evaluate(el => el.isConnected)).toBe(false);
+        await previous.dispose();
+      }
+      await expect(media).toHaveAttribute("src", /^blob:/);
+      // In the mobile WebKit trace, the video controls were below the viewport.
+      // Reproduce a user actually scrolling to the controls before playback.
+      await media.scrollIntoViewIfNeeded();
+      await expect(media).toBeInViewport();
+      const observed = await media.evaluateHandle((el: HTMLMediaElement) => {
+        const events: object[] = [];
+        const names = ["loadstart","loadedmetadata","loadeddata","canplay","play","playing","pause","seeking","seeked","waiting","stalled","suspend","timeupdate","error","emptied","ended"];
+        const record = (e: Event) => events.push({
+          event:e.type, time:el.currentTime, ready:el.readyState,
+          paused:el.paused, seeking:el.seeking, at:performance.now(),
+        });
+        for (const name of names) el.addEventListener(name,record);
+        return {events, stop:()=>{for(const name of names)el.removeEventListener(name,record);}};
+      });
+      try {
+        await media.evaluate(async (el: HTMLMediaElement) => {
+          el.muted = true;
+          await el.play();
+        });
+        await expect.poll(() => media.evaluate((el: HTMLMediaElement) => el.currentTime)).toBeGreaterThan(0.05);
+      } catch (error) {
+        const state = await media.evaluate((el: HTMLMediaElement) => ({
+          currentTime: el.currentTime, duration: el.duration,
+          paused: el.paused, seeking: el.seeking, ended: el.ended,
+          readyState: el.readyState, networkState: el.networkState,
+          error: el.error?.message, hasSrc: !!el.getAttribute("src"),
+          visibility: document.visibilityState,
+          rect: el.getBoundingClientRect().toJSON(), viewportHeight: innerHeight,
+        }));
+        console.log("Preview playback failure", mode, refresh, JSON.stringify(state));
+        console.log("Preview playback events", JSON.stringify(await observed.evaluate(probe=>probe.events)));
+        // Diagnostic control only: use the identical Blob URL in a plain
+        // video element, without AxFluxo drawing or metadata handlers.
+        // Never replace or suppress the original failed product assertion.
+        if (mode === "fnf-showcase") {
+          try {
+            const comparison = await media.evaluate(async (el: HTMLMediaElement) => {
+              const url = el.getAttribute("src")!;
+              el.pause();
+              const probe = document.createElement("video");
+              probe.muted = true; probe.playsInline = true; probe.controls = true;
+              probe.style.cssText = "position:fixed;top:0;left:0;width:160px;height:90px;z-index:99999";
+              document.body.append(probe);
+              const events: string[] = [];
+              for(const name of ["loadedmetadata","loadeddata","playing","pause","seeking","seeked","waiting","stalled","error","timeupdate"])
+                probe.addEventListener(name,()=>events.push(name+":"+probe.currentTime));
+              const sleep = (ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
+              const result = [];
+              try {
+                for(const seekZero of [false,true]) {
+                  probe.pause();probe.removeAttribute("src");probe.load();
+                  const start = events.length;
+                  probe.onloadedmetadata = seekZero ? ()=>{probe.currentTime=0;} : null;
+                  probe.src = url;
+                  const play = probe.play().then(()=>"resolved",e=>String(e));
+                  const outcome = await Promise.race([play,sleep(2000).then(()=>"timeout")]);
+                  const deadline=performance.now()+2000;
+                  while(probe.currentTime<=0.05 && performance.now()<deadline) await sleep(50);
+                  result.push({seekZero,outcome,time:probe.currentTime,ready:probe.readyState,paused:probe.paused,seeking:probe.seeking,error:probe.error?.message,events:events.slice(start)});
+                }
+                return result;
+              } finally {
+                probe.pause();probe.removeAttribute("src");probe.load();probe.remove();
+              }
+            });
+            console.log("Native same-blob playback controls", JSON.stringify(comparison));
+          } catch (diagnosticError) {
+            console.log("Native playback diagnostic failed", String(diagnosticError));
+          }
+        }
+        throw error;
+      } finally {
+        await observed.evaluate(probe=>probe.stop());
+        await observed.dispose();
+        await media.evaluate((el: HTMLMediaElement) => el.pause());
+      }
+    }
+    if (mode === "all-versions") {
+      // PR59-01: delay the first real cover decode callback, allow the
+      // later refresh to finish, and only then deliver the older result.
+      // Also cover rejection and pagehide, neither of which may resurrect
+      // a superseded preview. All actual drawing and playback remain real.
+      const refresh = page.getByRole("button", {name:"合成プレビューを更新"});
+      for (const outcome of ["success", "error", "pagehide"] as const) {
+        const gate = await page.evaluateHandle(() => {
+          const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,"src")!;
+          let captured = false, ready = false;
+          const held: HTMLImageElement[] = [];
+          let release: ((fail:boolean)=>void) | undefined;
+          Object.defineProperty(HTMLImageElement.prototype,"src",{
+            ...descriptor,
+            set(this: HTMLImageElement,value:string) {
+              if (!captured && value.startsWith("blob:") && !this.isConnected && this.onload) {
+                captured = true;
+                held.push(this);
+                const onload = this.onload, onerror = this.onerror;
+                this.onload = event => {
+                  ready = true;
+                  release = fail => {
+                    if (fail) onerror?.call(this,new Event("error"));
+                    else onload.call(this,event);
+                  };
+                };
+              }
+              descriptor.set!.call(this,value);
+            },
+          });
+          return {
+            ready:()=>ready,
+            cleaned:()=>held.length === 1 && !held[0].hasAttribute("src") && held[0].onload === null && held[0].onerror === null,
+            release:(fail:boolean)=>{if(!release)throw Error("Cover gate not ready");release(fail);},
+            restore:()=>Object.defineProperty(HTMLImageElement.prototype,"src",descriptor),
+          };
+        });
+        try {
+          await refresh.click();
+          await expect.poll(()=>gate.evaluate(x=>x.ready())).toBe(true);
+          if (outcome === "pagehide") {
+            await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
+            await expect(preview).toHaveCount(0);
+            await expect.poll(()=>gate.evaluate(x=>x.cleaned())).toBe(true);
+            await gate.evaluate(x=>x.release(false));
+            await page.waitForTimeout(350);
+            await expect(preview).toHaveCount(0);
+            await refresh.click();
+            await expect(media).toHaveAttribute("src",/^blob:/);
+          } else {
+            const before = await media.elementHandle();
+            if (!before) throw Error("No previous preview");
+            await refresh.click();
+            await expect.poll(()=>gate.evaluate(x=>x.cleaned())).toBe(true);
+            await expect.poll(()=>before.evaluate(el=>el.isConnected)).toBe(false);
+            await before.dispose();
+            await expect(media).toHaveAttribute("src",/^blob:/);
+            await media.scrollIntoViewIfNeeded();
+            const newest = await media.elementHandle();
+            if (!newest) throw Error("No newest preview");
+            try {
+              await media.evaluate(async (el:HTMLMediaElement)=>{
+                el.muted=true;
+                el.playbackRate=0.5;
+                await el.play();
+              });
+              await expect.poll(()=>media.evaluate((el:HTMLMediaElement)=>el.currentTime)).toBeGreaterThan(0.05);
+              await gate.evaluate((x,fail)=>x.release(fail),outcome==="error");
+              // Let the actual image callback and asynchronous job build
+              // settle, while the later preview continues playing.
+              await page.waitForTimeout(350);
+              expect(await newest.evaluate(el=>({connected:el.isConnected,paused:(el as HTMLMediaElement).paused,time:(el as HTMLMediaElement).currentTime}))).toMatchObject({connected:true,paused:false});
+              expect(await newest.evaluate(el=>(el as HTMLMediaElement).currentTime)).toBeGreaterThan(0.1);
+              await expect(page.getByText("画像を読み込めません。",{exact:true})).toHaveCount(0);
+            } finally {
+              await newest.dispose();
+              await media.evaluate((el:HTMLMediaElement)=>el.pause());
+            }
+          }
+        } finally {
+          await gate.evaluate(x=>x.restore());
+          await gate.dispose();
+        }
+      }
+      // A burst of updates must leave at most one active private cover image
+      // immediately, without waiting for the 30-second image timeout or GC.
+      const previous = await media.elementHandle();
+      if (!previous) throw Error("No previous preview for burst");
+      const burst = await refresh.evaluate((button: HTMLButtonElement) => {
+        const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
+        const images: HTMLImageElement[] = [];
+        Object.defineProperty(HTMLImageElement.prototype, "src", {
+          ...descriptor,
+          set(this: HTMLImageElement, value: string) {
+            if (value.startsWith("blob:") && !this.isConnected && this.onload) images.push(this);
+            descriptor.set!.call(this, value);
+          },
+        });
+        try {
+          for (let i=0; i<100; i++) button.click();
+          return {
+            total: images.length,
+            cleaned: images.slice(0,-1).filter(image => !image.hasAttribute("src") && image.onload === null && image.onerror === null).length,
+            latestActive: !!images.at(-1)?.getAttribute("src") && !!images.at(-1)?.onload,
+          };
+        } finally {
+          Object.defineProperty(HTMLImageElement.prototype, "src", descriptor);
+        }
+      });
+      expect(burst).toEqual({total:100, cleaned:99, latestActive:true});
+      await expect.poll(()=>previous.evaluate(el=>el.isConnected)).toBe(false);
+      await previous.dispose();
+      await expect(media).toHaveAttribute("src", /^blob:/);
+      await media.scrollIntoViewIfNeeded();
+      await media.evaluate(async (el:HTMLMediaElement)=>{el.muted=true;await el.play();});
+      await expect.poll(()=>media.evaluate((el:HTMLMediaElement)=>el.currentTime)).toBeGreaterThan(0.05);
+      await media.evaluate((el:HTMLMediaElement)=>el.pause());
+      console.log("Preview image burst: 99 of 100 obsolete images detached synchronously; latest played");
+    }
     const available = await page.evaluate(
       (toolMode) =>
         (toolMode === "all-versions" &&

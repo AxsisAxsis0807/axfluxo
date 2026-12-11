@@ -45,7 +45,14 @@ export async function referenceArtwork(
   cover: HTMLImageElement | null,
   width: number,
   height: number,
+  includeCover = true,
+  signal?: AbortSignal,
 ) {
+  signal?.throwIfAborted();
+  const fallback = cover ? undefined : await imageForEncode(
+    `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/${REFERENCE_BACKGROUND}`, signal,
+  );
+  signal?.throwIfAborted();
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -57,54 +64,139 @@ export async function referenceArtwork(
     backdrop.width = COVER_BLUR_WIDTH;
     backdrop.height = COVER_BLUR_HEIGHT;
     const backdropContext = backdrop.getContext("2d", { alpha: false });
-    if (!backdropContext) throw Error("Canvasを使用できません。");
-    drawCoverBackground<CanvasImageSource, ImageData>(
-      ctx,
-      backdropContext,
-      backdrop,
-      width,
-      height,
-      cover,
-      cover.naturalWidth,
-      cover.naturalHeight,
-    );
-  } else {
-    const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-    const fallback = await imageForEncode(`${basePath}/${REFERENCE_BACKGROUND}`);
+    try {
+      if (!backdropContext) throw Error("Canvasを使用できません。");
+      drawCoverBackground<CanvasImageSource, ImageData>(
+        ctx,
+        backdropContext,
+        backdrop,
+        width,
+        height,
+        cover,
+        cover.naturalWidth,
+        cover.naturalHeight,
+        includeCover,
+      );
+    } finally {
+      // Only this private scratch canvas is released; the output canvas lives
+      // with its job and may be used by a reservation.
+      backdrop.width = 0;
+      backdrop.height = 0;
+    }
+  } else if (fallback) {
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(fallback, 0, 0, width, height);
   }
   return canvas;
 }
 
-let referenceFonts: Promise<void> | undefined;
-export async function loadReferenceFonts(labels: readonly string[]) {
-  const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
-  referenceFonts ??= Promise.all([
-    new FontFace("AxFluxoAleo", `url(${basePath}/fonts/Aleo.ttf)`).load(),
-    new FontFace(
-      "AxFluxoClock",
-      `url(${basePath}/fonts/ReferenceClock.ttf)`,
-    ).load(),
-  ])
-    .then((fonts) => {
+// A single observer per underlying operation, with removable consumers.
+// Attaching one Promise.then per refresh retains cancelled continuations until
+// the native operation settles, even after their AbortSignal has fired.
+type FontOutcome = { ok: true } | { ok: false; error: unknown };
+type FontWaiter = (outcome: FontOutcome) => void;
+const FONT_WAIT_MS = 15_000;
+function sharedFontWait(work: Promise<unknown>, onFinish: (outcome: FontOutcome) => void = () => {}) {
+  const waiters = new Set<FontWaiter>();
+  let outcome: FontOutcome | undefined;
+  const finish = (result: FontOutcome) => {
+    if (outcome) return;
+    outcome = result;
+    clearTimeout(timer);
+    onFinish(result);
+    for (const waiter of waiters) waiter(result);
+    waiters.clear();
+  };
+  const timer = setTimeout(() => finish({ ok: false, error: Error("ALL VERSIONSのフォント取得がタイムアウトしました。") }), FONT_WAIT_MS);
+  void work.then(
+    () => finish({ ok: true }),
+    error => finish({ ok: false, error }),
+  );
+  return {
+    wait(signal?: AbortSignal): Promise<void> {
+      return new Promise((resolve, reject) => {
+        signal?.throwIfAborted();
+        const cleanup = () => {
+          waiters.delete(settle);
+          signal?.removeEventListener("abort", abort);
+        };
+        const settle: FontWaiter = result => {
+          cleanup();
+          if (result.ok) resolve();
+          else reject(result.error);
+        };
+        const abort = () => settle({ ok: false, error: signal?.reason });
+        if (outcome) { settle(outcome); return; }
+        waiters.add(settle);
+        signal?.addEventListener("abort", abort, { once: true });
+        if (signal?.aborted) abort();
+      });
+    },
+  };
+}
+
+type FontAttempt = ReturnType<typeof sharedFontWait>;
+let referenceFonts: FontAttempt | undefined;
+function loadBaseFonts() {
+  if (!referenceFonts) {
+    const control = new AbortController();
+    const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+    // Fetch the actual bytes so a timed-out network request can be aborted.
+    // A stale attempt must never register fonts after a later retry.
+    const work = Promise.all([
+      ["AxFluxoAleo", "Aleo.ttf"],
+      ["AxFluxoClock", "ReferenceClock.ttf"],
+    ].map(async ([family, file]) => {
+      const response = await fetch(`${basePath}/fonts/${file}`, { signal: control.signal, cache: "no-store" });
+      if (!response.ok) throw Error("ALL VERSIONSの指定フォントを取得できません。");
+      const bytes = await response.arrayBuffer();
+      control.signal.throwIfAborted();
+      const font = await new FontFace(family, bytes).load();
+      control.signal.throwIfAborted();
+      return font;
+    })).then(fonts => {
+      control.signal.throwIfAborted();
       for (const font of fonts) document.fonts.add(font);
-    })
-    .catch((error: unknown) => {
-      referenceFonts = undefined;
-      throw error;
     });
+    const attempt = sharedFontWait(work, result => {
+      if (!result.ok && referenceFonts === attempt) referenceFonts = undefined;
+      control.abort();
+    });
+    referenceFonts = attempt;
+  }
+  return referenceFonts;
+}
+
+// CSS FontFaceSet.load is native and cannot be aborted. Deduplicate identical
+// character sets, retain the slot until the actual operation settles, and bound
+// distinct outstanding sets. A timed-out native operation is not misreported
+// as cancelled and cannot accumulate unbounded retries.
+const japaneseFonts = new Map<string, FontAttempt>();
+const MAX_NATIVE_FONT_LOADS = 4;
+function loadJapaneseFonts(characters: string) {
+  const existing = japaneseFonts.get(characters);
+  if (existing) return existing;
+  if (japaneseFonts.size >= MAX_NATIVE_FONT_LOADS)
+    throw Error("日本語フォントの読み込みが停止しています。通信を確認して再試行してください。");
+  const work = document.fonts.load('400 16px "Ax Noto"', characters);
+  const attempt = sharedFontWait(work);
+  japaneseFonts.set(characters, attempt);
+  const release = () => {
+    if (japaneseFonts.get(characters) === attempt) japaneseFonts.delete(characters);
+  };
+  void work.then(release, release);
+  return attempt;
+}
+
+export async function loadReferenceFonts(labels: readonly string[], signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  await loadBaseFonts().wait(signal);
+  signal?.throwIfAborted();
   const japanese = [...new Set(labels.join(""))]
-    .filter((character) =>
-      /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f]/u.test(
-        character,
-      ),
-    )
-    .join("");
-  await Promise.all([
-    referenceFonts,
-    japanese && document.fonts.load('400 16px "Ax Noto"', japanese),
-  ]);
+    .filter(character => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f]/u.test(character))
+    .sort().join("");
+  if (japanese) await loadJapaneseFonts(japanese).wait(signal);
+  signal?.throwIfAborted();
 }
 
 export function referenceCanvasTitle(labels: readonly string[]) {

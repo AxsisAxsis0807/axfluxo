@@ -62,9 +62,17 @@ async function open(page: Page) {
       body: `<meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script>${bundle.replace(/<\/script/gi, "<\\/script")}</script>`,
     }),
   );
-  for (const font of ["Aleo.ttf", "ReferenceClock.ttf"]) {
+  for (const font of [
+    "Aleo.ttf",
+    "ReferenceClock.ttf",
+    "arimo-latin-400-normal.woff2",
+    "arimo-latin-700-normal.woff2",
+  ]) {
     await page.route("https://recovery.test/fonts/" + font, (route) =>
-      route.fulfill({ path: "public/fonts/" + font, contentType: "font/ttf" }),
+      route.fulfill({
+      path: "public/fonts/" + font,
+      contentType: font.endsWith(".woff2") ? "font/woff2" : "font/ttf",
+    }),
     );
   }
   await page.goto("https://recovery.test/fnf");
@@ -626,6 +634,194 @@ test("a blocked reservation never reports success before storage commits", async
   // A new explicit reservation uses the current editor, not the rejected one.
   await page.getByRole("button", { name: "端末内で書き出す", exact: true }).click();
   await expect(exports.getByRole("status")).toContainText("現在の設定で予約しました。");
-  expect(await queueCount()).toBe(1);
-  expect((await inventory(page))[2]).toHaveLength(1);
+  // Blank portrait end intentionally reserves only the mix and individual landscape.
+  expect(await page.getByLabel("縦型終了時間")).toHaveValue("");
+  expect(await queueCount()).toBe(2);
+  expect((await inventory(page))[2]).toHaveLength(2);
+});
+
+test("one All Versions reservation keeps the full mix, short, and each version independent after reload", async ({ page }) => {
+  // Reload can wait for the previous document's 20-second IndexedDB lease.
+  test.setTimeout(75_000);
+  await open(page);
+  let arimoRequests = 0;
+  await page.route("**/fonts/arimo-*.woff2", route => {
+    arimoRequests++;
+    return route.abort();
+  });
+  await page.goto("https://recovery.test/all");
+  const pick = page.getByLabel("端末の素材", { exact: true });
+  const buffer = await readFile(mp3);
+  await pick.setInputFiles(["one.mp3", "two.mp3"].map(name => ({ name, mimeType: "audio/mpeg", buffer })));
+  await page.getByLabel("曲名", { exact: true }).fill("Mix - 東京");
+  await page.getByLabel("カバー画像").setInputFiles({
+    name: "cover.png", mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/Yp8AAAAASUVORK5CYII=", "base64"),
+  });
+  const first = page.getByRole("article", { name: "音源 1", exact: true });
+  await first.getByRole("button", { name: "切り取り", exact: true }).click();
+  await first.getByLabel("version境界（素材内の秒、カンマ区切り）").fill("1");
+  await page.getByLabel("バージョン名（改行区切り）").fill("(Normal)\n(Second)\n(Alternate)");
+  const second = page.getByRole("article", { name: "音源 2", exact: true });
+  await second.getByRole("button", { name: "切り取り", exact: true }).click();
+  await second.getByLabel("終了秒", { exact: true }).fill("1.75");
+  await expect(first.getByLabel("縦型開始時間")).toHaveValue("0:00");
+  await expect(first.getByLabel("縦型終了時間")).toHaveValue("");
+  await first.getByLabel("縦型終了時間").fill("0:01");
+  await second.getByLabel("縦型開始時間").fill("0:00.250");
+  await second.getByLabel("縦型終了時間").fill("1.5");
+  await expect(second.getByLabel("終了秒", { exact: true })).toHaveValue("1.75");
+  await page.evaluate(() =>
+    (window as unknown as { localExportQueue: { pause: () => void } }).localExportQueue.pause(),
+  );
+  await page.getByRole("button", { name: "端末内で書き出す", exact: true }).click();
+  await expect(page.getByRole("region", { name: "端末内書き出し" }).getByRole("status"))
+    .toContainText("現在の設定で予約しました。");
+  await page.getByLabel("曲名", { exact: true }).fill("Changed after reservation");
+  const inspect = () => page.evaluate(() =>
+    (window as unknown as { localExportQueue: { getSnapshot: () => { entries: {
+      input?: import("../../../src/services/video/local-encode").LocalEncodeJob;
+    }[] } } }).localExportQueue.getSnapshot().entries.map(({ input }) => ({
+      width: input?.width,
+      height: input?.height,
+      title: input?.recovery?.project.musicShowcase?.title,
+      ranges: input?.pieces.map(p => [p.file?.name, p.start, p.end]),
+    })),
+  );
+  const reserved = await inspect();
+  expect(reserved.map(job => [job.width, job.height])).toEqual([
+    [1920, 1080], [1080, 1920], [1080, 1920], [1920, 1080], [1920, 1080], [1920, 1080],
+  ]);
+  expect(reserved.map(job => job.title)).toEqual(Array(6).fill("Mix - 東京"));
+  expect(reserved[1].ranges).toEqual([["one.mp3", 0, 1]]);
+  expect(reserved[2].ranges).toEqual([["two.mp3", 0.25, 1.5]]);
+  expect(reserved[3].ranges).toEqual([["one.mp3", 0, 1]]);
+  expect(reserved[4].ranges?.[0]?.slice(0, 2)).toEqual(["one.mp3", 1]);
+  expect(reserved[5].ranges).toEqual([["two.mp3", 0, 1.75]]);
+  await durable(page);
+  // Disable real encoding in the reloading page until we verify the recipes.
+  await page.addInitScript(() => Object.defineProperty(window, "VideoEncoder", { value: undefined, configurable: true }));
+  await page.reload();
+  await expect.poll(async () => (await inspect()).length, { timeout: 30_000 }).toBe(6);
+  expect(await inspect()).toEqual(reserved);
+  expect(arimoRequests).toBe(0);
+});
+
+test("Arimo outage does not block a full-mix-only reservation or a completed FNF recovery", async ({ page }) => {
+  test.setTimeout(100_000);
+  await open(page);
+  await page.getByLabel("端末の素材", { exact: true }).setInputFiles(source);
+  await page.evaluate(() => (window as unknown as { seedLegacyData: (finished: boolean) => Promise<void> }).seedLegacyData(true));
+  let arimoRequests = 0;
+  await page.route("**/fonts/arimo-*.woff2", route => {
+    arimoRequests++;
+    return route.abort();
+  });
+  await page.goto("https://recovery.test/all");
+  const inspect = () => page.evaluate(() =>
+    (window as unknown as { localExportQueue: {
+      getSnapshot: () => { entries: { id: string; filename: string; state: string; result?: { blob: Blob } }[] };
+    } }).localExportQueue.getSnapshot().entries.map(e => ({
+      id: e.id, filename: e.filename, state: e.state, bytes: e.result?.blob.size,
+    })));
+  await expect.poll(async () => (await inspect()).find(e => e.id === "legacy-output")?.state, { timeout: 35_000 }).toBe("completed");
+  await page.evaluate(() => (window as unknown as { localExportQueue: { pause: () => void } }).localExportQueue.pause());
+  await page.getByLabel("端末の素材", { exact: true }).setInputFiles(mp3);
+  await page.getByLabel("曲名", { exact: true }).fill("Mix");
+  await page.getByLabel("バージョン名（改行区切り）").fill("(Normal)");
+  await page.getByLabel("カバー画像").setInputFiles({
+    name: "cover.png", mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/Yp8AAAAASUVORK5CYII=", "base64"),
+  });
+  await page.getByLabel("バージョン別の横動画も作る").uncheck();
+  await page.getByRole("button", { name: "端末内で書き出す", exact: true }).click();
+  await expect(page.getByRole("region", { name: "端末内書き出し" }).getByRole("status")).toContainText("現在の設定で予約しました。");
+  await durable(page);
+  const before = await inspect();
+  expect(before.map(e => e.filename)).toEqual(["LEGACY.mp4", "All Versions.mp4"]);
+  expect(before[0].bytes).toBeGreaterThan(0);
+  expect((await inventory(page))[2]).toHaveLength(2);
+  await page.reload();
+  await expect.poll(async () => (await inspect()).length, { timeout: 35_000 }).toBe(2);
+  const after = await inspect();
+  expect(after.map(e => e.id)).toEqual(before.map(e => e.id));
+  expect(after[0]).toEqual(before[0]);
+  expect((await inventory(page))[2]).toHaveLength(2);
+  expect(arimoRequests).toBe(0);
+});
+
+
+for (const collision of [false, true]) test(`composition refresh respects a manual output selection made while the cover is pending${collision ? " with duplicate filenames" : ""}`, async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page);
+  await page.goto("https://recovery.test/all");
+  await page.getByLabel("端末の素材", { exact: true }).setInputFiles({
+    name:collision ? "Mix Normal.mp3" : "one.mp3",mimeType:"audio/mpeg",buffer:await readFile(mp3),
+  });
+  await page.getByLabel("曲名",{exact:true}).fill("Mix");
+  await page.getByLabel("カバー画像").setInputFiles({
+    name:"cover.png",mimeType:"image/png",
+    buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/Yp8AAAAASUVORK5CYII=","base64"),
+  });
+  await page.getByLabel("バージョン名（改行区切り）").fill(collision ? "Normal Short" : "(Normal)");
+  await page.getByLabel("縦型終了時間").fill("0:01");
+  const refresh = page.getByRole("button",{name:"合成プレビューを更新"});
+  const output = page.getByLabel("プレビューする出力");
+  const preview = page.getByRole("region",{name:"合成プレビュー"});
+  const media = preview.locator("audio");
+  await refresh.click();
+  // Preserve the established default portrait selection on first refresh.
+  await expect(output).toHaveValue("1");
+  const wanted = collision ? "2" : "0";
+  if (collision) {
+    await expect(output.locator("option").nth(1)).toHaveText("01 Mix Normal Short.mp4");
+    await expect(output.locator("option").nth(2)).toHaveText("01 Mix Normal Short.mp4");
+  }
+  const gate = await page.evaluateHandle(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,"src")!;
+    let captured=false;
+    let release: (()=>void) | undefined;
+    Object.defineProperty(HTMLImageElement.prototype,"src",{
+      ...descriptor,
+      set(this:HTMLImageElement,value:string) {
+        if (!captured && value.startsWith("blob:") && !this.isConnected && this.onload) {
+          captured=true;
+          const callback=this.onload;
+          this.onload=event=>{release=()=>callback.call(this,event);};
+        }
+        descriptor.set!.call(this,value);
+      },
+    });
+    return {
+      ready:()=>!!release,
+      release:()=>{if(!release)throw Error("cover not ready");release();},
+      restore:()=>Object.defineProperty(HTMLImageElement.prototype,"src",descriptor),
+    };
+  });
+  try {
+    await refresh.click();
+    await expect.poll(()=>gate.evaluate(x=>x.ready())).toBe(true);
+    await output.selectOption(wanted);
+    await expect(output).toHaveValue(wanted);
+    await expect(media).toHaveAttribute("src",/^blob:/);
+    const previous=await media.elementHandle();
+    if(!previous)throw Error("No selected full-mix preview");
+    try {
+      await gate.evaluate(x=>x.release());
+      await expect.poll(()=>previous.evaluate(el=>el.isConnected)).toBe(false);
+    } finally {
+      await previous.dispose();
+    }
+    await expect(output).toHaveValue(wanted);
+    await expect(preview.locator("canvas")).toHaveAttribute("width","1920");
+    await expect(preview.locator("canvas")).toHaveAttribute("height","1080");
+    await expect(media).toHaveAttribute("src",/^blob:/);
+    await media.scrollIntoViewIfNeeded();
+    await media.evaluate(async (el:HTMLMediaElement)=>{el.muted=true;await el.play();});
+    await expect.poll(()=>media.evaluate((el:HTMLMediaElement)=>el.currentTime)).toBeGreaterThan(0.05);
+    await media.evaluate((el:HTMLMediaElement)=>el.pause());
+  } finally {
+    await gate.evaluate(x=>x.restore());
+    await gate.dispose();
+  }
 });

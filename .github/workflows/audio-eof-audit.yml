@@ -90,11 +90,23 @@ jobs:
         run: npm run test:video:browser -- recovery --project=${{ matrix.browser }} --grep "FNF edits stay in the page" --repeat-each=20 --retries=0 --reporter=list,json
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: fnf-input-results.json
+      - name: Repeat the WebKit durable queue and save regression
+        if: ${{ !cancelled() && matrix.browser == 'webkit' }}
+        run: >-
+          npm run test:video:browser -- recovery --project=webkit
+          --grep "durable queued jobs restart once"
+          --repeat-each=3 --retries=0 --reporter=list,json
+          --output=test-results/fnf-durable
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: fnf-durable-results.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: fnf-input-${{ matrix.browser }}
           path: |
             fnf-input-results.json
+            fnf-durable-results.json
             test-results/video-browser/
+            test-results/fnf-durable/**/trace.zip
+            test-results/fnf-durable/**/error-context.md
           if-no-files-found: error

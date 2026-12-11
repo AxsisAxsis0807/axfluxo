@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type { LocalEncodeJob } from "../../services/video/local-encode";
+import { audioFadeGain, type LocalEncodeJob } from "../../services/video/local-encode";
 export default function LocalCompositionPreview({
   job,
   audioOnly = false,
@@ -15,14 +15,32 @@ export default function LocalCompositionPreview({
     // A detached element satisfies the drawing signature without decoding frames.
     unusedVideo = useRef<HTMLVideoElement | null>(null);
   const [index, setIndex] = useState(0),
-    [url, setUrl] = useState(""),
+    [source, setSource] = useState<{ job: LocalEncodeJob; index: number; url: string }>(),
     [message, setMessage] = useState("");
+  const [prepared, setPrepared] = useState<{ job: LocalEncodeJob; draw: LocalEncodeJob["draw"] }>();
+  const drawVideo = job.prepareVideo ? (prepared?.job === job ? prepared.draw : undefined) : job.draw;
+  useEffect(() => {
+    if (!job.prepareVideo) return;
+    const controller = new AbortController();
+    setMessage("曲紹介用の周波数と明暗を解析中…");
+    void job.prepareVideo(controller.signal).then(draw => {
+      if (controller.signal.aborted) return;
+      setPrepared({ job, draw });
+      setMessage("");
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted)
+        setMessage(error instanceof Error ? error.message : "曲紹介の音声を解析できません。");
+    });
+    return () => controller.abort();
+  }, [job]);
   const selectedIndex = Math.min(index, job.pieces.length - 1);
+  const url = source?.job === job && source.index === selectedIndex ? source.url : "";
+  const activeUrl = drawVideo ? url : "";
   useEffect(() => {
     let live = true;
     void job.pieces[selectedIndex].url().then(
       (value) => {
-        if (live) setUrl(value);
+        if (live) setSource({ job, index: selectedIndex, url: value });
       },
       () => {
         if (live) setMessage("素材を開けません。");
@@ -36,6 +54,8 @@ export default function LocalCompositionPreview({
     const media = audioOnly ? audio.current : video.current;
     if (!media) return;
     let frame = 0;
+    const total = job.pieces.reduce((sum, piece) => sum + piece.end - piece.start, 0) +
+      (job.pieces.length - 1) * (job.gapBetweenPiecesSeconds ?? 0);
     const draw = () => {
       if (document.hidden) return;
       const ctx = canvas.current?.getContext("2d");
@@ -48,11 +68,10 @@ export default function LocalCompositionPreview({
             .slice(0, selectedIndex)
             .reduce((sum, p) => sum + p.end - p.start, 0) +
           selectedIndex * (job.gapBetweenPiecesSeconds ?? 0);
-        job.draw(
-          ctx,
-          drawingMedia,
-          offset + Math.max(0, media.currentTime - piece.start),
-        );
+        const time = offset + Math.max(0, media.currentTime - piece.start);
+        if (job.audioFadeOutSeconds)
+          media.volume = audioFadeGain(total - time, job.audioFadeOutSeconds);
+        drawVideo?.(ctx, drawingMedia, time);
         if (media.currentTime >= piece.end && !media.paused) {
           media.pause();
           setMessage("区間の再生が完了しました。次の素材を選択できます。");
@@ -90,17 +109,21 @@ export default function LocalCompositionPreview({
       media.removeEventListener("seeked", once);
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [job, selectedIndex, url, audioOnly]);
+  }, [job, selectedIndex, activeUrl, audioOnly, drawVideo]);
+  const mediaKey = `${selectedIndex}:${activeUrl}:${job.pieces[selectedIndex].start}:${job.pieces[selectedIndex].end}`;
+  // The effect owns both attaching and detaching the source. React may reuse
+  // the same node and URL on refresh; cleanup must never erase a declarative
+  // src that React considers unchanged. Only the current job's URL is used.
   useEffect(() => {
     const media = audioOnly ? audio.current : video.current;
+    if (!media || !activeUrl) return;
+    media.src = activeUrl;
     return () => {
-      if (!media) return;
       media.pause();
       media.removeAttribute("src");
       media.load();
     };
-  }, [url, selectedIndex, audioOnly]);
-  const mediaKey = `${selectedIndex}:${url}:${job.pieces[selectedIndex].start}:${job.pieces[selectedIndex].end}`;
+  }, [job, selectedIndex, audioOnly, activeUrl, mediaKey]);
   const onMetadata = (media: HTMLMediaElement) => {
     media.currentTime = job.pieces[selectedIndex].start;
   };
@@ -125,7 +148,6 @@ export default function LocalCompositionPreview({
         <audio
           key={mediaKey}
           ref={audio}
-          src={url || undefined}
           controls
           preload="none"
           onLoadedMetadata={(e) => onMetadata(e.currentTarget)}
@@ -136,7 +158,6 @@ export default function LocalCompositionPreview({
         <video
           key={mediaKey}
           ref={video}
-          src={url || undefined}
           controls
           playsInline
           preload="none"
