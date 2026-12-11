@@ -1,6 +1,7 @@
 import { ALL_VERSIONS_REFERENCE as REF, type AllVersionsLayout } from "../../domain/video/all-versions-reference";
 import {
   drawAllVersionsCover,
+  drawBlurredCover,
   drawReferenceFrame,
   loadReferenceFonts,
   referenceArtwork,
@@ -245,18 +246,7 @@ async function createLocalJobs(
         if (!image) return;
         ctx.fillStyle = "black";
         ctx.fillRect(0, 0, 1920, 1080);
-        ctx.save();
-        ctx.globalAlpha = 0.65;
-        ctx.filter = "blur(24px)";
-        const scale = Math.max(2080 / image.width, 1200 / image.height);
-        ctx.drawImage(
-          image,
-          (1920 - image.width * scale) / 2,
-          (1080 - image.height * scale) / 2,
-          image.width * scale,
-          image.height * scale,
-        );
-        ctx.restore();
+        drawBlurredCover(ctx, image, 1920, 1080, 2080, 1200, 0.65);
         drawAllVersionsCover(ctx, image, 660, 130, 600);
         const i = intervals.findIndex(
           (v) => seconds >= v.start && seconds < v.end,

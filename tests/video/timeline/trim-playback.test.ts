@@ -37,6 +37,286 @@ it("retains tiny nonzero amplitudes in high-resolution source windows", async ()
   expect(accumulator.peaks.length).toBeLessThanOrEqual(40002);
 });
 
+it("re-applies the clamp when the browser drops a superseded seek", () => {
+  // WebKit accepts a seek, dispatches 'seeking', and can then drop that seek
+  // when the handler asks for the trimmed edge instead. It reports the old
+  // position through 'seeked'. The playhead must still land on the edge.
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  try {
+    const target = new EventTarget();
+    let time = 3,
+      inSeek = false,
+      dropped = false;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          if (inSeek) {
+            dropped = true;
+            return;
+          }
+          const previous = time;
+          time = value;
+          inSeek = true;
+          target.dispatchEvent(new Event("seeking"));
+          inSeek = false;
+          if (dropped) {
+            dropped = false;
+            time = previous;
+          }
+          target.dispatchEvent(new Event("seeked"));
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 2, end: 6 },
+    ]);
+    (target as HTMLVideoElement).currentTime = 0;
+    expect(time).toBe(2);
+    release();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it("keeps the trim edge across repeated 'seeking' events before a stale 'seeked'", () => {
+  // Event order taken from the WebKit failure log: currentTime 0, clamped to 1,
+  // two 'seeking' events at the edge, then 'seeked' at the old position
+  // 2.067187967. The playhead must still land on the edge.
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  try {
+    const target = new EventTarget();
+    let time = 0;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 1, end: 6 },
+    ]);
+    expect(time).toBe(1);
+    target.dispatchEvent(new Event("seeking"));
+    target.dispatchEvent(new Event("seeking"));
+    expect(time).toBe(1);
+    time = 2.067187967;
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(1);
+    release();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it("lets a new user seek inside the trim area replace a pending correction", () => {
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  try {
+    const target = new EventTarget();
+    let time = 0,
+      writes = 0;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+          writes++;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 1, end: 6 },
+    ]);
+    expect(writes).toBe(1);
+    time = 3;
+    target.dispatchEvent(new Event("seeking"));
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(3);
+    expect(writes).toBe(1);
+    release();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it("bounds the retries of a dropped clamp and does not loop", () => {
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  try {
+    const target = new EventTarget();
+    let time = 0,
+      writes = 0;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+          writes++;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 1, end: 6 },
+    ]);
+    target.dispatchEvent(new Event("seeking"));
+    target.dispatchEvent(new Event("seeking"));
+    expect(writes).toBe(1);
+    time = 2.067187967;
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(1);
+    expect(writes).toBe(2);
+    // The browser drops the edge again and again: retries must stop.
+    for (let i = 0; i < 12; i++) {
+      time = 2.067187967;
+      target.dispatchEvent(new Event("seeked"));
+    }
+    expect(writes).toBeLessThanOrEqual(8);
+    const settled = writes;
+    time = 2.067187967;
+    target.dispatchEvent(new Event("seeked"));
+    expect(writes).toBe(settled);
+    release();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it("holds no correction after the listeners are released", () => {
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  try {
+    const target = new EventTarget();
+    let time = 0,
+      writes = 0;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+          writes++;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 1, end: 6 },
+    ]);
+    release();
+    time = 0.5;
+    target.dispatchEvent(new Event("seeking"));
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(0.5);
+    expect(writes).toBe(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it("keeps the correction when the decoder reports the target while still seeking", () => {
+  // The decoder can report the target position for a moment while a seek is
+  // in flight. The retry timer must not take that as the edge being reached.
+  // If it does, a dropped seek loses the correction before 'seeked' retries.
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.useFakeTimers();
+  try {
+    const target = new EventTarget();
+    let time = 0,
+      seeking = false;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      seeking: { get: () => seeking },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 1, end: 6 },
+    ]);
+    expect(time).toBe(1);
+    // The browser drops the seek and reports the old position.
+    time = 2.067187967;
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(1);
+    // The retry write starts a seek. The decoder reports the target before
+    // the seek finishes, so the edge is not reached yet.
+    seeking = true;
+    time = 1;
+    vi.advanceTimersByTime(40);
+    expect(time).toBe(1);
+    // The seek fails again and reports the old position.
+    seeking = false;
+    time = 2.067187967;
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(1);
+    release();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+it("retries the clamp while a superseded seek is still in flight", () => {
+  // A dropped seek must still get the bounded retry when the decoder reports
+  // a stale position before it reports the seek as finished.
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.useFakeTimers();
+  try {
+    const target = new EventTarget();
+    let time = 0,
+      seeking = false;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      seeking: { get: () => seeking },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 2, end: 6 },
+    ]);
+    expect(time).toBe(2);
+    time = 3;
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(2);
+    seeking = true;
+    time = 3;
+    vi.advanceTimersByTime(40);
+    expect(time).toBe(2);
+    seeking = false;
+    time = 2;
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(2);
+    release();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
 it("does not repeatedly seek to an already reached end boundary", () => {
   vi.stubGlobal("cancelAnimationFrame", () => {});
   try {

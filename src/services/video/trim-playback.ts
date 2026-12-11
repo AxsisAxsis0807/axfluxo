@@ -31,11 +31,88 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
   let frame = 0;
   const start = ranges[0].start,
     end = ranges.at(-1)!.end;
+  // WebKit can drop a seek that replaces one still in flight and then report
+  // the old position as settled. Keep the edge we asked for across the
+  // 'seeking' events of that seek, so 'seeked' can ask again after the decoder
+  // is idle. A new user seek drops it, and the retries are bounded.
+  let correction: number | null = null;
+  let rejected: number | null = null;
+  let attempts = 0;
+  let deadline = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const MAX_ATTEMPTS = 8;
+  const near = (a: number, b: number) => Math.abs(a - b) <= 0.00001;
+  const stop = () => {
+    correction = null;
+    rejected = null;
+    attempts = 0;
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+  const write = (target: number) => {
+    correction = target;
+    rejected = null;
+    attempts = 1;
+    deadline = Date.now() + 2000;
+    video.currentTime = target;
+  };
+  // A write made while the decoder is still busy can be dropped too, so check
+  // the result later. The attempt count and the deadline stop the loop.
+  const retryLater = () => {
+    if (correction === null || timer !== null) return;
+    timer = setTimeout(() => {
+      timer = null;
+      if (correction === null) return;
+      // While a seek is in flight the decoder can report the target position
+      // for a moment. Do not take that as the edge being reached; wait for
+      // 'seeked'. A stale position still gets the bounded retry below.
+      if (near(correction, video.currentTime)) {
+        if (video.seeking) retryLater();
+        else stop();
+        return;
+      }
+      if (attempts >= MAX_ATTEMPTS || Date.now() > deadline) {
+        stop();
+        return;
+      }
+      attempts++;
+      video.currentTime = correction;
+      retryLater();
+    }, 40);
+  };
   const seek = () => {
     if (video.readyState === 0) return;
     const target = clampToTrim(video.currentTime, ranges);
-    if (Math.abs(target - video.currentTime) > 0.00001)
-      video.currentTime = target;
+    if (correction !== null) {
+      if (near(video.currentTime, correction)) return;
+      if (target === video.currentTime) {
+        // The playhead sits inside the trim area. Take it as a new user seek,
+        // unless it is the stale position WebKit echoed back to us.
+        if (rejected === null || !near(video.currentTime, rejected)) stop();
+        return;
+      }
+      // Still outside the trim area: wait for 'seeked' to retry. Do not write
+      // the same edge again here, or a sync 'seeking' would loop forever.
+      if (target === correction) return;
+    }
+    if (!near(target, video.currentTime)) write(target);
+  };
+  const settle = () => {
+    if (correction === null) return;
+    if (near(correction, video.currentTime)) {
+      stop();
+      return;
+    }
+    if (attempts >= MAX_ATTEMPTS || Date.now() > deadline) {
+      stop();
+      return;
+    }
+    rejected = video.currentTime;
+    attempts++;
+    video.currentTime = correction;
+    retryLater();
   };
   const tick = () => {
     if (video.currentTime >= end) {
@@ -69,14 +146,17 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
   video.addEventListener("loadedmetadata", seek);
   video.addEventListener("play", play);
   video.addEventListener("seeking", seek);
+  video.addEventListener("seeked", settle);
   video.addEventListener("timeupdate", tick);
   seek();
   if (!video.paused) play();
   return () => {
+    stop();
     cancelAnimationFrame(frame);
     video.removeEventListener("loadedmetadata", seek);
     video.removeEventListener("play", play);
     video.removeEventListener("seeking", seek);
+    video.removeEventListener("seeked", settle);
     video.removeEventListener("timeupdate", tick);
   };
 }

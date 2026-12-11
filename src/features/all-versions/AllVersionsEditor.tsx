@@ -56,6 +56,12 @@ const messages: Record<string, string> = {
   COVER_REQUIRED: "正方形表示のcoverを選択してください。",
   MEDIA_REQUIRED: "音声素材を選択してください。",
   PROJECT_CONFLICT: "書き出し設定の保存が競合しました。",
+  PROJECT_NOT_FOUND: "書き出し設定が見つかりません。再試行してください。",
+  PROJECT_INVALID: "書き出し設定が不正です。素材・名前・境界を確認してください。",
+  SYNC_OFFLINE: "接続できません。通信を確認してから再試行してください。",
+  LOCAL_QUOTA: "端末の保存容量が不足しています。不要なデータを整理してください。",
+  PREVIEW_FAILED: "previewを準備できませんでした。再試行してください。",
+  PROXY_NOT_READY: "proxyはまだ準備できていません。後で再確認してください。",
   FONT_GLYPH_UNSUPPORTED:
     "Aleoで描画できない文字があります。代替fontに変更していません。",
   FONT_UNAVAILABLE: "固定fontを使用できません。",
@@ -263,7 +269,9 @@ export function AllVersionsEditor({
   const artworkUrl = project.cover ? coverUrl : REFERENCE_BACKGROUND;
   const hasCover = !!project.cover;
   useEffect(() => {
-    if (!showReference || !artworkUrl) {
+    // The signed cover URL resolves after the cover reference changes.
+    // Never decode an empty URL: it fails and shows a false preview error.
+    if (!showReference || !artworkUrl || (hasCover && !coverUrl)) {
       setPreviewArtwork(null);
       return;
     }
@@ -276,7 +284,7 @@ export function AllVersionsEditor({
         if (live) setError(e instanceof Error ? e.message : "PREVIEW_FAILED");
       });
     return () => { live = false; };
-  }, [artworkUrl, hasCover, previewHeight, showReference]);
+  }, [artworkUrl, coverUrl, hasCover, previewHeight, showReference]);
   useEffect(() => {
     drawPreviewTitle.current = showReference && previewFontReady
       ? referenceCanvasTitle(names) : null;
@@ -299,6 +307,7 @@ export function AllVersionsEditor({
   }
   async function exportVideo() {
     if (rendered.current?.key === JSON.stringify(project)) {
+      // Reuse the existing job and keep its real state (queued/running/done).
       setBatch(rendered.current.batch);
       return;
     }

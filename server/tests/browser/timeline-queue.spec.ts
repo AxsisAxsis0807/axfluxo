@@ -60,6 +60,20 @@ for (const mobile of [false, true])
     await open(page, "timeline");
     await page.getByLabel("file", { exact: true }).setInputFiles(file);
     const video = page.locator("video");
+    // Safari applies pause() and seeks asynchronously. Stop the decoder, wait
+    // for any in-flight seek, and confirm the paused state before reading the
+    // clock or issuing the next keyboard seek. Without this, playback can still
+    // be advancing when a navigation assertion samples currentTime.
+    const settlePaused = async () => {
+      await video.evaluate((v: HTMLVideoElement) => v.pause());
+      await expect
+        .poll(() => video.evaluate((v: HTMLVideoElement) => v.seeking))
+        .toBe(false);
+      await video.evaluate((v: HTMLVideoElement) => v.pause());
+      await expect
+        .poll(() => video.evaluate((v: HTMLVideoElement) => v.paused))
+        .toBe(true);
+    };
     await expect
       .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
       .toBeCloseTo(2, 1);
@@ -98,7 +112,12 @@ for (const mobile of [false, true])
     await expect
       .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
       .toBeLessThan(3);
-    await video.evaluate((v: HTMLVideoElement) => v.pause());
+    // The clamp seek can land before Safari actually resumes decoding, so wait
+    // for real playback and then stop it deterministically.
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.paused))
+      .toBe(false);
+    await settlePaused();
     await page
       .getByRole("button", { name: "トリミング範囲を編集", exact: true })
       .click();
@@ -125,8 +144,12 @@ for (const mobile of [false, true])
     await page
       .getByRole("button", { name: "拡大", exact: true })
       .click({ clickCount: 3 });
+    // Keyboard navigation must start from a stopped, settled decoder: the test
+    // asserts exact playhead positions rather than a moving playback sample.
+    await settlePaused();
     await timeline.focus();
     await timeline.press("Home");
+    await settlePaused();
     await expect
       .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
       .toBeCloseTo(1, 1);
@@ -135,6 +158,11 @@ for (const mobile of [false, true])
       .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
       .toBeCloseTo(1, 1);
     await timeline.press("End");
+    // ArrowRight reads the media clock, so let the End seek land first.
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeCloseTo(7, 1);
+    await settlePaused();
     await timeline.press("ArrowRight");
     await expect
       .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))

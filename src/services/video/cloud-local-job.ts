@@ -8,6 +8,7 @@ import { fnfClient } from "./fnf-client";
 import { imageForEncode, type LocalEncodeJob } from "./local-encode";
 import {
   drawAllVersionsCover,
+  drawBlurredCover,
   drawReferenceFrame,
   loadReferenceFonts,
   referenceArtwork,
@@ -96,6 +97,9 @@ export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: Au
     const height = project.design.height,
       width = (height * 16) / 9;
     const artwork = reference ? await referenceArtwork(cover, width, height) : null;
+    // The reference artwork already contains the cover. Do not retain a second
+    // decoded full-size image in every queued reservation.
+    const staticCover = reference ? null : cover;
     return [
       {
         cloudRecovery: recipe,
@@ -114,25 +118,14 @@ export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: Au
               project.design, drawTitle);
             return;
           }
-          if (!cover) return;
+          if (!staticCover) return;
           ctx.save();
           ctx.scale(width / 1920, height / 1080);
           ctx.fillStyle = "black";
           ctx.fillRect(0, 0, 1920, 1080);
-          ctx.save();
-          ctx.filter = "blur(24px)";
-          ctx.globalAlpha = 0.7;
-          const scale = Math.max(2150 / cover.width, 1210 / cover.height);
-          ctx.drawImage(
-            cover,
-            (1920 - cover.width * scale) / 2,
-            (1080 - cover.height * scale) / 2,
-            cover.width * scale,
-            cover.height * scale,
-          );
-          ctx.restore();
+          drawBlurredCover(ctx, staticCover, 1920, 1080, 2150, 1210, 0.7);
           const size = 605;
-          drawAllVersionsCover(ctx, cover, (1920 - size) / 2, 130, size);
+          drawAllVersionsCover(ctx, staticCover, (1920 - size) / 2, 130, size);
           ctx.fillStyle = "rgba(0,0,0,.48)";
           ctx.fillRect(96, 842, 1728, 162);
           const frame = Math.floor(seconds * 60),

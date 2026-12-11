@@ -41,6 +41,77 @@ export function drawAllVersionsCover(
   ctx.restore();
 }
 
+let filterSupport: boolean | undefined;
+let backdropScratch: HTMLCanvasElement | undefined;
+/** Safari exposes ctx.filter but ignores it unless the Canvas Filters flag is on.
+ * Probe the real behaviour once with a grayscale draw and read-back. */
+export function canvasFilterSupported() {
+  if (filterSupport !== undefined) return filterSupport;
+  try {
+    const source = document.createElement("canvas");
+    source.width = source.height = 2;
+    const from = source.getContext("2d");
+    if (!from) return (filterSupport = false);
+    from.fillStyle = "#ff0000";
+    from.fillRect(0, 0, 2, 2);
+    const target = document.createElement("canvas");
+    target.width = target.height = 2;
+    const to = target.getContext("2d", { willReadFrequently: true });
+    if (!to) return (filterSupport = false);
+    to.filter = "grayscale(1)";
+    to.drawImage(source, 0, 0);
+    const pixel = to.getImageData(0, 0, 1, 1).data;
+    target.width = target.height = source.width = source.height = 0;
+    filterSupport = pixel[0] === pixel[1] && pixel[1] === pixel[2];
+  } catch {
+    filterSupport = false;
+  }
+  return filterSupport;
+}
+
+/** Blurred, oversized cover backdrop shared by both local layouts.
+ * Uses the native canvas filter where it works and a downscale/upscale
+ * fallback on Safari, where canvas filters are off by default. */
+export function drawBlurredCover(
+  ctx: CanvasRenderingContext2D,
+  cover: CanvasImageSource & { width: number; height: number },
+  width: number,
+  height: number,
+  overscanWidth: number,
+  overscanHeight: number,
+  alpha: number,
+) {
+  const scale = Math.max(overscanWidth / cover.width, overscanHeight / cover.height);
+  const w = cover.width * scale,
+    h = cover.height * scale,
+    x = (width - w) / 2,
+    y = (height - h) / 2;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.imageSmoothingQuality = "high";
+  if (canvasFilterSupported()) {
+    ctx.filter = "blur(24px)";
+    ctx.drawImage(cover, x, y, w, h);
+  } else {
+    // 1/16 scale keeps the same framing. The upscale gives Safari the soft
+    // backdrop the design expects instead of a sharp, unblurred cover.
+    // Reuse one small scratch canvas: draw() runs for every frame.
+    const down = 16,
+      sw = Math.max(1, Math.round(width / down)),
+      sh = Math.max(1, Math.round(height / down));
+    if (!backdropScratch) backdropScratch = document.createElement("canvas");
+    const scratch = backdropScratch;
+    if (scratch.width !== sw) scratch.width = sw;
+    if (scratch.height !== sh) scratch.height = sh;
+    const small = scratch.getContext("2d");
+    if (!small) throw Error("Canvasを使用できません。");
+    small.imageSmoothingQuality = "high";
+    small.drawImage(cover, x / down, y / down, w / down, h / down);
+    ctx.drawImage(scratch, 0, 0, width, height);
+  }
+  ctx.restore();
+}
+
 export async function referenceArtwork(
   cover: HTMLImageElement | null,
   width: number,
