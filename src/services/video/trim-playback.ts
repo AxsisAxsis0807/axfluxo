@@ -36,15 +36,26 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
   // 'seeking' events of that seek, so 'seeked' can ask again after the decoder
   // is idle. A new user seek drops it, and the retries are bounded.
   let correction: number | null = null;
-  let rejected: number | null = null;
+  // Positions a dropped write replaced or the engine reported back as stale.
+  // An engine can echo one of these later; that is not a new user seek.
+  let echoes: number[] = [];
+  // Set until the correction is reached or abandoned. Seeks reported while it
+  // is set can be the engine's stale positions, not a new user operation.
+  let awaitingResult = false;
+  let userIntent = false;
   let attempts = 0;
   let deadline = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const MAX_ATTEMPTS = 8;
+  const RETRY_MS = 40;
+  const RETRY_WINDOW_MS = 2000;
   const near = (a: number, b: number) => Math.abs(a - b) <= 0.00001;
+  const expired = () => attempts >= MAX_ATTEMPTS || Date.now() >= deadline;
   const stop = () => {
     correction = null;
-    rejected = null;
+    echoes = [];
+    awaitingResult = false;
+    userIntent = false;
     attempts = 0;
     if (timer !== null) {
       clearTimeout(timer);
@@ -52,11 +63,16 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
     }
   };
   const write = (target: number) => {
+    echoes = [video.currentTime];
+    awaitingResult = true;
+    userIntent = false;
     correction = target;
-    rejected = null;
     attempts = 1;
-    deadline = Date.now() + 2000;
+    deadline = Date.now() + RETRY_WINDOW_MS;
     video.currentTime = target;
+    // A write is not guaranteed to dispatch 'seeked'; start the bounded retry
+    // here so the first correction can recover from a missing event.
+    retryLater();
   };
   // A write made while the decoder is still busy can be dropped too, so check
   // the result later. The attempt count and the deadline stop the loop.
@@ -69,19 +85,24 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
       // for a moment. Do not take that as the edge being reached; wait for
       // 'seeked'. A stale position still gets the bounded retry below.
       if (near(correction, video.currentTime)) {
-        if (video.seeking) retryLater();
-        else stop();
+        if (video.seeking) {
+          // 'seeking' can stay true across many retries. The time limit must
+          // still end the wait, or the loop outlives its 2 second budget.
+          if (expired()) stop();
+          else retryLater();
+        } else stop();
         return;
       }
-      if (attempts >= MAX_ATTEMPTS || Date.now() > deadline) {
+      if (expired()) {
         stop();
         return;
       }
       attempts++;
       video.currentTime = correction;
       retryLater();
-    }, 40);
+    }, RETRY_MS);
   };
+  const echoed = (time: number) => echoes.some((value) => near(time, value));
   const seek = () => {
     if (video.readyState === 0) return;
     const target = clampToTrim(video.currentTime, ranges);
@@ -89,8 +110,15 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
       if (near(video.currentTime, correction)) return;
       if (target === video.currentTime) {
         // The playhead sits inside the trim area. Take it as a new user seek,
-        // unless it is the stale position WebKit echoed back to us.
-        if (rejected === null || !near(video.currentTime, rejected)) stop();
+        // unless it is a position the browser echoed after dropping our write:
+        // both the replaced position and a reported stale result count.
+        // A report that arrives while our correction is still unanswered is
+        // the engine echoing an old position, unless the user just interacted.
+        if (echoed(video.currentTime) || (awaitingResult && !userIntent)) {
+          retryLater();
+          return;
+        }
+        stop();
         return;
       }
       // Still outside the trim area: wait for 'seeked' to retry. Do not write
@@ -109,9 +137,15 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
       stop();
       return;
     }
-    rejected = video.currentTime;
+    // Keep every position the engine reported after a dropped write, so a
+    // later echo of an even older value is not taken for a user seek.
+    echoes.push(video.currentTime);
+    if (echoes.length > 8) echoes.shift();
+    awaitingResult = true;
+    userIntent = false;
     attempts++;
     video.currentTime = correction;
+    // Schedule now: a dropped seek may not dispatch another 'seeked'.
     retryLater();
   };
   const tick = () => {
@@ -143,6 +177,14 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(animate);
   };
+  // Native controls and keyboard seeks start with an input event. They are
+  // genuine user operations even while a correction is in flight.
+  const markIntent = () => {
+    userIntent = true;
+  };
+  video.addEventListener("pointerdown", markIntent);
+  video.addEventListener("touchstart", markIntent);
+  video.addEventListener("keydown", markIntent);
   video.addEventListener("loadedmetadata", seek);
   video.addEventListener("play", play);
   video.addEventListener("seeking", seek);
@@ -153,6 +195,9 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
   return () => {
     stop();
     cancelAnimationFrame(frame);
+    video.removeEventListener("pointerdown", markIntent);
+    video.removeEventListener("touchstart", markIntent);
+    video.removeEventListener("keydown", markIntent);
     video.removeEventListener("loadedmetadata", seek);
     video.removeEventListener("play", play);
     video.removeEventListener("seeking", seek);

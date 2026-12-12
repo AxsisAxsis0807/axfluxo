@@ -105,6 +105,9 @@ export function drawBlurredCover(
     if (scratch.height !== sh) scratch.height = sh;
     const small = scratch.getContext("2d");
     if (!small) throw Error("Canvasを使用できません。");
+    // The scratch canvas outlives a cover change. Clear it first, or pixels
+    // from the previous cover show through transparent areas of the new one.
+    small.clearRect(0, 0, sw, sh);
     small.imageSmoothingQuality = "high";
     small.drawImage(cover, x / down, y / down, w / down, h / down);
     ctx.drawImage(scratch, 0, 0, width, height);

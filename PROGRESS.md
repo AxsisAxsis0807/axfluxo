@@ -129,6 +129,48 @@
 - [ ] 処理時間・ピークメモリの定量測定、20回反復のストレス試験、参照動画との画質比較は今回未実施。
 - [ ] Supabase は `nbyigfqkweodzlhwdryz.supabase.co` が引き続き ENOTFOUND。有効な project の URL と publishable key をリポジトリ変数へ設定する必要がある（認証検証は fail-closed のまま）。
 
+## 2026-12-12 — ALL VERSIONS 集中修正・第3回（独立10周監査の指摘対応）
+
+- 基準: `2fff013`（第2回までの変更）。対象は ALL VERSIONS と共通のトリミング処理。FNF SHOWCASE 固有の修正・追加はしていない。
+- 判定: **AV-01〜AV-08 は修正・再検証済み。AV-09 は原因を特定したが未修正（WebKit の実書き出しで再現）。追加検証の一部は未実施。**
+
+### 修正内容と原因
+
+1. **AV-01: 初回補正で再試行タイマーが起動しない。** `write()` は `currentTime` を代入するだけで、`retryLater()` は `seeked` 後にしか動いていなかった。`seeked` が欠落すると補正が一度も再試行されない。`write()` の末尾で必ず再試行を開始する。
+2. **AV-02: `seeking` が続くと2秒制限が効かない。** 再試行内の「目標位置に居る／`seeking` 中」分岐が期限を確認せず自分自身を再予約していた。分岐の前に期限・回数上限を判定し、超えたら停止する（無限ループなし）。
+3. **AV-03: エンジンが返した古い位置をユーザー操作と誤認する。** 修正前は直近に棄却した位置1件しか保持せず、補正の書き直しでそれが消えていた。置き換えた位置と棄却した位置を最大8件保持し、補正の回答待ちの間（`pointerdown`/`touchstart`/`keydown` を除く）は古い位置の報告として扱う。
+4. **AV-04: Safari用スクラッチCanvasの画像残留。** 同じ寸法のスクラッチを再利用するため、透明PNGの領域に前回の画像が残った。描画前に `clearRect` する。修正を外すと新試験が失敗することを確認済み。
+5. **AV-05: 画像読み込み・Canvas生成の中断がない。** プレビュー用coverの読み込みと `referenceArtwork`、フォント読み込みに `AbortController` を渡し、cover変更・画面移動・再実行で中断する。中断はエラー表示にしない。`imageForEncode` は中断時に `src` を外し、遅れて完了しても解決しない。
+6. **AV-06: 空URL対策が実質同一条件だった。** 調査の結果、旧条件 `!artworkUrl || (hasCover && !coverUrl)` は `artworkUrl` が `coverUrl` そのものなので完全に同値で、追加条件は無効だった。実際の原因は「cover参照はあるが署名URLが未解決」の状態を区別していないこと。`coverPending` を明示し、その間はdecodeしない。APIが空URLを返した場合は無言で待たず `PREVIEW_FAILED` を出す。
+7. **AV-07: 予約数に比例する画像メモリ。** 同じプロジェクトの予約ごとにcover・文字overlay・artworkを再decodeしていた。内容キーで1つを共有し、別プロジェクトを構築した時に旧キーを破棄する。画質・描画結果は変えない。バージョン数分のoverlayは描画に必要なので残る（未計測）。
+8. **AV-08: ぼかし回帰試験の不足。** 模様入りcover、透明PNG、連続切替（模様→透明→単色）を追加し、実際のぼけ（隣接画素の差が原画の0/255ほど振れない）と残留なし（透明の後も緑が0）を検証する。
+9. **AV-09: V4（縦型・個別横型）の失敗試験。原因は特定したが未修正。** WebKit 27.2 では同じ1秒素材の書き出しが「映像 1.000000秒、音声 0.987000秒」となり、`validateLocalOutput` の1ms許容を超えて失敗する。Chromium では成功する。AACの最終ユニット/プライミングに起因する音声13ms不足で、最終パケットの長さ延長・無音補填を試したが改善しなかったため、未検証の変更を残さず元に戻した。
+
+### 追加・更新した試験
+
+- `tests/video/timeline/trim-playback.test.ts`: AV-01/02/03 の3件を追加（14件）。**旧コードでは3件とも失敗することを確認**。
+- `server/tests/browser/all-versions-resilience.spec.ts`: AV-08（模様・透明・連続切替）と AV-05（中断した読み込みが後から解決しない）を追加（4件）。
+- 既存の「新しいユーザー操作で補正を破棄する」試験に `pointerdown` を追加し、実際の入力操作を模す形にした（挙動の緩和ではない）。
+
+### 検証結果（実行したもの）
+
+- `npm run typecheck`: 成功。`npm run lint`: 成功。
+- `npm test`（ffmpeg 7 GPL、`drawtext` あり）: **476試験 成功**（57ファイル）。
+- Chromium（実Chrome、H.264/AAC）: **10/10 成功**（all-versions, cloud-local-recovery, timeline-queue のtrim 2件を含む, resilience 4件）。
+- WebKit 27.2（iPhone 13 emulation）: **5/5 成功**（resilience 4件、all-versions 1件）。filter無効経路、390px、中断、模様ぼかしを含む。
+- Chromium の V4「deferred V4 preparation …」: 成功（2.0分）。
+- WebKit の同試験: 失敗（AV-09、音声0.987秒）。
+- Supabase: 再確認しても `DNS lookup failed (ENOTFOUND)`、`getent hosts` も NXDOMAIN。
+
+### 残存問題・未検証
+
+- [ ] **AV-09 は未修正。** WebKit のAAC書き出しで音声が13ms短い。画質・尺を保った修正には、MediabunnyのMP4タイムラインとWebKit AACのプライミングの追跡が必要。
+- [ ] WebKit の再生・トリミング・予約・保存・復元・実メディア書き出しは、この環境の WebKit が H.264/AAC を decode できないため再検証できていない（メディア依存の試験は環境要因で失敗）。
+- [ ] トリミングのPC・モバイル各20回反復は未実施（既存のdesktop/mobile各1回の実ブラウザ試験のみ）。
+- [ ] 長尺・複数バージョン・連続予約の処理時間とピークメモリ測定は未実施。AV-07 の共有化は回帰試験で動作を確認したが、メモリ削減量は未計測。
+- [ ] 実機 iPhone Safari の書き出し・保存は未検証。
+- [ ] Supabase は正しい project URL と publishable key を repository variables（`NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`）に設定する必要がある。現在の既定値は DNS が存在しない。認証検証は fail-closed のまま。
+
 ## 記録ルール
 
 - Codex が不具合特定・原因調査・修正・テストを担当する。第1修正と第2修正の完了時に本ファイルへ追記する。

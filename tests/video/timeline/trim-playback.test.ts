@@ -140,6 +140,7 @@ it("lets a new user seek inside the trim area replace a pending correction", () 
       { start: 1, end: 6 },
     ]);
     expect(writes).toBe(1);
+    target.dispatchEvent(new Event("pointerdown"));
     time = 3;
     target.dispatchEvent(new Event("seeking"));
     target.dispatchEvent(new Event("seeked"));
@@ -348,6 +349,178 @@ it("does not repeatedly seek to an already reached end boundary", () => {
     expect(writes).toBe(1);
     release();
   } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it("starts the bounded retry on the first correction even without a 'seeked' event", () => {
+  // AV-01: a dropped first write must still be corrected when the engine never
+  // dispatches 'seeked' for it.
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.useFakeTimers();
+  try {
+    const target = new EventTarget();
+    let time = 0,
+      writes = 0;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+          writes++;
+          // The engine drops this seek and restores the old position shortly
+          // after the write, without any 'seeked' notification.
+          const previous = value === 1 ? 0 : value;
+          setTimeout(() => { time = previous; }, 0);
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      seeking: { value: false },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 1, end: 6 },
+    ]);
+    expect(writes).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(writes).toBe(1);
+    vi.advanceTimersByTime(40);
+    expect(writes).toBeGreaterThan(1);
+    release();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("ends the retry when 'seeking' never clears, instead of rescheduling forever", () => {
+  // AV-02: 'seeking' can remain true across retries. The 2 second window and
+  // the attempt cap must still stop the loop.
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.useFakeTimers();
+  try {
+    const target = new EventTarget();
+    let time = 0,
+      writes = 0,
+      seeking = false;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+          writes++;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      seeking: { get: () => seeking },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 1, end: 6 },
+    ]);
+    expect(writes).toBe(1);
+    // The engine answers with a stale position, so a bounded retry starts.
+    time = 3;
+    target.dispatchEvent(new Event("seeked"));
+    expect(writes).toBe(2);
+    // Then the seek never finishes and keeps reporting the target.
+    seeking = true;
+    time = 1;
+    vi.advanceTimersByTime(3000);
+    expect(writes).toBe(2);
+    expect(vi.getTimerCount()).toBe(0);
+    release();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps the correction when the engine echoes an older position after a retry", () => {
+  // AV-03: a retry replaces the recorded stale position. A later echo of the
+  // original position is still the engine, not a new user seek.
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.useFakeTimers();
+  try {
+    const target = new EventTarget();
+    let time = 0,
+      writes = 0;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+          writes++;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      seeking: { value: false },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 2, end: 6 },
+    ]);
+    expect(time).toBe(2);
+    // The engine reports a stale position inside the trim area.
+    time = 3;
+    target.dispatchEvent(new Event("seeked"));
+    expect(time).toBe(2);
+    const afterRetry = writes;
+    // Then it echoes the original position that the correction replaced.
+    time = 0;
+    target.dispatchEvent(new Event("seeking"));
+    expect(writes).toBe(afterRetry);
+    vi.advanceTimersByTime(40);
+    expect(time).toBe(2);
+    expect(writes).toBe(afterRetry + 1);
+    release();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("does not drop the correction for a stale position reported during the seek", () => {
+  // AV-03: before the engine answers, it can report an old position inside the
+  // trim area. That is not a new user seek.
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.useFakeTimers();
+  try {
+    const target = new EventTarget();
+    let time = 0,
+      writes = 0;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+          writes++;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      seeking: { value: true },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 2, end: 6 },
+    ]);
+    expect(writes).toBe(1);
+    // A stale position inside the trim area arrives while the seek is pending.
+    time = 3;
+    target.dispatchEvent(new Event("seeking"));
+    expect(writes).toBe(1);
+    vi.advanceTimersByTime(40);
+    expect(time).toBe(2);
+    release();
+  } finally {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   }
 });

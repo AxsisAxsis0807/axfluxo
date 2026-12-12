@@ -246,8 +246,10 @@ export function AllVersionsEditor({
     let live = true;
     void cloud.access(coverId).then((r) => {
       if (!live) return;
-      if (r.ok) setCoverAccess({ id: coverId, url: r.data.url });
-      else setError(r.code);
+      // An empty signed URL cannot be decoded. Report it instead of waiting
+      // forever for artwork that will never arrive.
+      if (r.ok && r.data.url) setCoverAccess({ id: coverId, url: r.data.url });
+      else setError(r.ok ? "PREVIEW_FAILED" : r.code);
     }).catch(() => {
       if (live) setError("PREVIEW_FAILED");
     });
@@ -259,32 +261,50 @@ export function AllVersionsEditor({
   useEffect(() => {
     if (!showReference) return;
     let live = true;
-    void loadReferenceFonts(names).then(() => {
+    const controller = new AbortController();
+    void loadReferenceFonts(names, controller.signal).then(() => {
       if (live) setFontReadyFor(names);
     }).catch((error: unknown) => {
-      if (live) setError(error instanceof Error ? error.message : "FONT_UNAVAILABLE");
+      if (live && !controller.signal.aborted)
+        setError(error instanceof Error ? error.message : "FONT_UNAVAILABLE");
     });
-    return () => { live = false; };
+    return () => { live = false; controller.abort(); };
   }, [names, showReference]);
   const artworkUrl = project.cover ? coverUrl : REFERENCE_BACKGROUND;
   const hasCover = !!project.cover;
+  // A cover is selected but its signed URL has not resolved yet. This is the
+  // actual condition an empty <img src> would come from; do not decode it.
+  const coverPending = hasCover && !coverUrl;
   useEffect(() => {
-    // The signed cover URL resolves after the cover reference changes.
-    // Never decode an empty URL: it fails and shows a false preview error.
-    if (!showReference || !artworkUrl || (hasCover && !coverUrl)) {
+    if (!showReference || coverPending) {
       setPreviewArtwork(null);
       return;
     }
     let live = true;
-    const cover = hasCover ? imageForEncode(artworkUrl) : Promise.resolve(null);
-    void cover.then((image) => referenceArtwork(image, previewHeight * 16 / 9, previewHeight))
+    const controller = new AbortController();
+    const cover = hasCover
+      ? imageForEncode(artworkUrl, controller.signal)
+      : Promise.resolve(null);
+    void cover
+      .then((image) =>
+        referenceArtwork(
+          image,
+          (previewHeight * 16) / 9,
+          previewHeight,
+          true,
+          controller.signal,
+        ),
+      )
       .then((canvas) => {
         if (live) setPreviewArtwork({ url: artworkUrl, canvas });
-      }).catch((e: unknown) => {
-        if (live) setError(e instanceof Error ? e.message : "PREVIEW_FAILED");
+      })
+      .catch((e: unknown) => {
+        // Leaving the preview or cancelling must not surface as an error.
+        if (!live || controller.signal.aborted) return;
+        setError(e instanceof Error ? e.message : "PREVIEW_FAILED");
       });
-    return () => { live = false; };
-  }, [artworkUrl, coverUrl, hasCover, previewHeight, showReference]);
+    return () => { live = false; controller.abort(); };
+  }, [artworkUrl, coverPending, hasCover, previewHeight, showReference]);
   useEffect(() => {
     drawPreviewTitle.current = showReference && previewFontReady
       ? referenceCanvasTitle(names) : null;

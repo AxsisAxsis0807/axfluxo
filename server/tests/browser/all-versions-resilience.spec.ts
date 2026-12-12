@@ -385,3 +385,147 @@ test("the provisional backdrop stays blurred when the canvas filter is ignored, 
   // The Safari fallback renders through its reduced scratch canvas.
   expect(result.scratch).toBe(true);
 });
+
+test("the Safari backdrop blurs a patterned cover and leaves no residue after a cover switch", async ({
+  page,
+}) => {
+  // AV-08: a reduced scratch canvas is reused for every cover. A transparent
+  // or smaller cover must not reveal pixels from the previous one, and the
+  // pattern must be softened rather than drawn sharply.
+  const { outputFiles: [bundle] } = await build({
+    stdin: {
+      resolveDir: process.cwd(),
+      contents: `
+        import { drawBlurredCover, canvasFilterSupported } from './src/services/video/all-versions-canvas';
+        window.runBackdrop = () => {
+          const make = (paint) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 64;
+            paint(canvas.getContext('2d'));
+            return canvas;
+          };
+          const checker = make((ctx) => {
+            for (let y = 0; y < 64; y += 8)
+              for (let x = 0; x < 64; x += 8) {
+                ctx.fillStyle = ((x + y) / 8) % 2 ? '#00ff00' : '#000000';
+                ctx.fillRect(x, y, 8, 8);
+              }
+          });
+          const transparent = make(() => {});
+          const solid = make((ctx) => {
+            ctx.fillStyle = '#ff2200';
+            ctx.fillRect(0, 0, 64, 64);
+          });
+          const out = document.createElement('canvas');
+          out.width = 1920;
+          out.height = 1080;
+          const ctx = out.getContext('2d');
+          const draw = (cover) => {
+            ctx.fillStyle = 'black';
+            ctx.fillRect(0, 0, 1920, 1080);
+            drawBlurredCover(ctx, cover, 1920, 1080, 2080, 1200, 1);
+          };
+          const pixel = (x, y) => [...ctx.getImageData(x, y, 1, 1).data];
+          draw(checker);
+          const left = pixel(100, 540), right = pixel(300, 540);
+          draw(transparent);
+          const residue = pixel(100, 540);
+          draw(solid);
+          const replaced = pixel(960, 540);
+          return { supported: canvasFilterSupported(), left, right, residue, replaced };
+        };
+      `,
+    },
+    bundle: true,
+    write: false,
+    platform: "browser",
+    define: { "process.env.NEXT_PUBLIC_BASE_PATH": '\"\"' },
+  });
+  await page.addInitScript(() => {
+    // The Safari path: ctx.filter is accepted but ignored.
+    Object.defineProperty(CanvasRenderingContext2D.prototype, "filter", {
+      configurable: true,
+      get: () => "none",
+      set: () => {},
+    });
+  });
+  await page.route("https://ax-pattern.test/", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<html></html>" }),
+  );
+  // referenceArtwork is not called, but the probe may request the fallback.
+  await page.route(
+    `https://ax-pattern.test/${REFERENCE_BACKGROUND}`,
+    (route) =>
+      route.fulfill({
+        path: join("public", REFERENCE_BACKGROUND),
+        contentType: "image/webp",
+      }),
+  );
+  await page.goto("https://ax-pattern.test/");
+  await page.addScriptTag({ content: bundle.text });
+  const result = await page.evaluate(() =>
+    (window as unknown as {
+      runBackdrop: () => {
+        supported: boolean;
+        left: number[];
+        right: number[];
+        residue: number[];
+        replaced: number[];
+      };
+    }).runBackdrop(),
+  );
+  expect(result.supported).toBe(false);
+  // The pattern reaches the backdrop instead of staying a black rectangle.
+  expect(result.left[1]).toBeGreaterThan(10);
+  // Downscale then upscale softens the 8px checker squares: neighbouring
+  // samples do not swing between the source extremes of 0 and 255.
+  expect(Math.abs(result.left[1] - result.right[1])).toBeLessThan(200);
+  // A fully transparent cover leaves no green from the previous image.
+  expect(result.residue[1]).toBe(0);
+  // A following opaque cover replaces the backdrop completely.
+  expect(result.replaced[0]).toBeGreaterThan(200);
+  expect(result.replaced[1]).toBeLessThan(80);
+});
+
+test("an aborted cover load stops the request and never resolves it later", async ({ page }) => {
+  // AV-05: changing the cover, leaving the screen or cancelling stops the old
+  // image load. An aborted load must reject at once and never load afterwards.
+  const { outputFiles: [bundle] } = await build({
+    stdin: {
+      resolveDir: process.cwd(),
+      contents: `
+        import { imageForEncode } from './src/services/video/local-encode';
+        window.abortLoad = async () => {
+          const control = new AbortController();
+          let settled = '';
+          const pending = imageForEncode('https://ax-abort.test/slow.png', control.signal)
+            .then(() => { settled = 'loaded'; }, (error) => { settled = error?.name ?? String(error); });
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          control.abort(new DOMException('cancelled', 'AbortError'));
+          await pending;
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          return settled;
+        };
+      `,
+    },
+    bundle: true,
+    write: false,
+    platform: "browser",
+    define: { "process.env.NEXT_PUBLIC_BASE_PATH": '\"\"' },
+  });
+  await page.route("https://ax-abort.test/", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<html></html>" }),
+  );
+  await page.route("https://ax-abort.test/slow.png", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await route
+      .fulfill({ contentType: "image/png", body: Buffer.from([]) })
+      .catch(() => {});
+  });
+  await page.goto("https://ax-abort.test/");
+  await page.addScriptTag({ content: bundle.text });
+  const outcome = await page.evaluate(() =>
+    (window as unknown as { abortLoad: () => Promise<string> }).abortLoad(),
+  );
+  expect(outcome).toBe("AbortError");
+});
