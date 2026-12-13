@@ -81,8 +81,15 @@ test("one-second AAC export preserves the requested audio and video end", async 
     ]);
     expect(pcm.length / 4).toBeGreaterThanOrEqual(48000);
     let power = 0;
-    for (let i = 45600; i < 46560; i++) power += pcm.readFloatLE(i * 4) ** 2;
-    expect(Math.sqrt(power / 960)).toBeGreaterThan(0.01);
+    // Check actual signal past 0.987s, during the fade and before the final samples.
+    const start = 47424; // 0.988s
+    const end = 47856; // 0.997s
+    for (let i = start; i < end; i++) power += pcm.readFloatLE(i * 4) ** 2;
+    const tailRms = Math.sqrt(power / (end - start));
+    console.info("Native AAC endpoint:", JSON.stringify({
+      streams: probe.streams, decodedSamples: pcm.length / 4, tailRms,
+    }));
+    expect(tailRms).toBeGreaterThan(0.004);
   } finally {
     if (logs.length) await test.info().attach("encoder-diagnostics", {
       body: logs.join("\n"), contentType: "text/plain",

@@ -97,10 +97,11 @@ export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: Au
     const names = projectNames(project), versions = versionIntervals(project);
     const height = project.design.height,
       width = (height * 16) / 9;
-    if (reference) await loadReferenceFonts(names);
     const key = JSON.stringify([recipe.ownerId, project]);
     const { artwork, cover: staticCover, overlays } =
       await preparedAllVersions.get(key, async () => {
+        // Register the snapshot before waiting on fonts so a stalled job cannot displace a later one.
+        if (reference) await loadReferenceFonts(names);
         const cover = project.cover
           ? await imageForEncode(await access(project.cover.versionId))
           : null;
