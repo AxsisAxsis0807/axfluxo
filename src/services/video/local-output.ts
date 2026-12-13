@@ -1,5 +1,5 @@
 import type { EncodedPacket } from "mediabunny";
-import { opusPacketSamples } from "./local-timed-opus";
+import { opusPacketSamples, opusPreSkip } from "./local-timed-opus";
 
 /** Validate actual encoded packets before exposing or persisting a completed file.
  * A MIME support claim or nonempty Blob alone does not prove a playable video. */
@@ -91,9 +91,12 @@ export async function validateLocalOutput(
         if (checkOpusSamples) encodedOpusSamples += opusPacketSamples(packet.data);
       }
       // Recorder timestamps can claim more audio than the packets can decode.
-      // Priming and padding are included in this count, which is an upper bound.
-      if (checkOpusSamples && encodedOpusSamples / 48000 < timing.duration - tolerance)
-        throw Error("完成動画のOpus音声サンプルが指定区間より不足しています。");
+      if (checkOpusSamples) {
+        // A decoder discards pre-skip even when the muxed timeline starts at 0.
+        const preSkip = opusPreSkip((await audio.getDecoderConfig())?.description);
+        if ((encodedOpusSamples - preSkip) / 48000 < timing.duration - tolerance)
+          throw Error("完成動画のOpus音声サンプルが指定区間より不足しています。");
+      }
       if (
         expectedEnd === undefined ||
         Math.abs(expectedEnd - timing.duration) > tolerance

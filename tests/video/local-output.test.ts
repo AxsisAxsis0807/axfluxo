@@ -163,28 +163,33 @@ it("rejects a recorder Opus track whose packet timestamps hide missing samples",
     try {
       const video = (await input.getPrimaryVideoTrack())!;
       const audio = (await input.getPrimaryAudioTrack())!;
-      const target = new BufferTarget();
-      const output = new Output({ format: new Mp4OutputFormat(), target });
-      const picture = new EncodedVideoPacketSource("avc");
-      const sound = new EncodedAudioPacketSource("opus");
-      output.addVideoTrack(picture);
-      output.addAudioTrack(sound);
-      await output.start();
       const videoConfig = (await video.getDecoderConfig())!;
-      for await (const packet of new EncodedPacketSink(video).packets())
-        await picture.add(packet, { decoderConfig: videoConfig });
       const audioConfig = (await audio.getDecoderConfig())!;
-      let index = 0;
-      // Keep just 40 twenty-millisecond packets, but declare a full second.
-      for await (const packet of new EncodedPacketSink(audio).packets()) {
-        await sound.add(packet.clone({ timestamp: index * 0.025, duration: 0.025 }), {
-          decoderConfig: audioConfig,
-        });
-        if (++index === 40) break;
+      // A 20ms packet can be overstated by container timestamps, and a large
+      // native pre-skip can also hide a deficit in the sum of raw samples.
+      for (const [count, preSkip] of [[40, 312], [48, 3840]] as const) {
+        const target = new BufferTarget();
+        const output = new Output({ format: new Mp4OutputFormat(), target });
+        const picture = new EncodedVideoPacketSource("avc");
+        const sound = new EncodedAudioPacketSource("opus");
+        output.addVideoTrack(picture);
+        output.addAudioTrack(sound);
+        await output.start();
+        for await (const packet of new EncodedPacketSink(video).packets())
+          await picture.add(packet, { decoderConfig: videoConfig });
+        const description = Uint8Array.from(audioConfig.description as Uint8Array);
+        new DataView(description.buffer).setUint16(10, preSkip, true);
+        let index = 0;
+        for await (const packet of new EncodedPacketSink(audio).packets()) {
+          await sound.add(packet.clone({ timestamp: index / count, duration: 1 / count }), {
+            decoderConfig: { ...audioConfig, description },
+          });
+          if (++index === count) break;
+        }
+        await output.finalize();
+        const broken = new Blob([target.buffer!], { type: "video/mp4" });
+        await expect(validateLocalOutput(broken, signal, timing)).rejects.toThrow("Opus音声サンプル");
       }
-      await output.finalize();
-      const broken = new Blob([target.buffer!], { type: "video/mp4" });
-      await expect(validateLocalOutput(broken, signal, timing)).rejects.toThrow("Opus音声サンプル");
     } finally {
       input.dispose();
     }
