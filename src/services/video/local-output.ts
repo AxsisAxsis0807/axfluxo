@@ -1,9 +1,11 @@
+import type { EncodedPacket } from "mediabunny";
+
 /** Validate actual encoded packets before exposing or persisting a completed file.
  * A MIME support claim or nonempty Blob alone does not prove a playable video. */
 export async function validateLocalOutput(
   blob: Blob,
   signal: AbortSignal,
-  timing?: { duration: number; legacyRecorder?: boolean },
+  timing?: { duration: number; legacyRecorder?: boolean; videoFrameRate?: number },
 ) {
   signal.throwIfAborted();
   const { Input, BlobSource, ALL_FORMATS, EncodedPacketSink } =
@@ -52,6 +54,14 @@ export async function validateLocalOutput(
           `完成動画の音声・映像時間が指定区間に一致しません（映像 ${durations[0].toFixed(6)}秒、音声 ${durations[1].toFixed(6)}秒、指定 ${timing.duration.toFixed(6)}秒）。`,
         );
 
+      const videoPackets = new EncodedPacketSink(video).packets(undefined, undefined, {
+        metadataOnly: true,
+      });
+      if (timing.videoFrameRate !== undefined)
+        await validateFrameGrid(videoPackets, timing.duration, timing.videoFrameRate, signal);
+      else if (timing.legacyRecorder)
+        await validateRecorderFrames(videoPackets, signal);
+
       let expectedEnd: number | undefined;
       const packets = new EncodedPacketSink(audio);
       for await (const packet of packets.packets(undefined, undefined, {
@@ -86,4 +96,57 @@ export async function validateLocalOutput(
   } finally {
     input.dispose();
   }
+}
+
+
+const invalidVideoTiming = () =>
+  Error("完成動画のフレーム時刻に欠落または重複があります。");
+
+async function validateFrameGrid(
+  packets: AsyncIterable<EncodedPacket>,
+  duration: number,
+  fps: number,
+  signal: AbortSignal,
+) {
+  // The PCM-derived duration can end partway through its last frame.
+  const frameCount = Math.ceil(duration * fps - 1e-8);
+  const seen = new Uint8Array(Math.ceil(frameCount / 8));
+  let count = 0;
+  for await (const packet of packets) {
+    signal.throwIfAborted();
+    const index = Math.round(packet.timestamp * fps);
+    if (!Number.isSafeInteger(index) || index < 0 || index >= frameCount ||
+        Math.abs(packet.timestamp - index / fps) > 0.001)
+      throw invalidVideoTiming();
+    const byte = index >>> 3;
+    const mask = 1 << (index & 7);
+    if (seen[byte] & mask) throw invalidVideoTiming();
+    seen[byte] |= mask;
+    count++;
+  }
+  if (count !== frameCount) throw invalidVideoTiming();
+}
+
+async function validateRecorderFrames(
+  packets: AsyncIterable<EncodedPacket>,
+  signal: AbortSignal,
+) {
+  // MediaRecorder has variable cadence. Allow reordered video packets and
+  // ordinary frame-rate jitter, and reject duplicate times and visible stalls.
+  const pending: number[] = [];
+  let previous = -Infinity;
+  const present = (timestamp: number) => {
+    if (timestamp <= previous ||
+        (Number.isFinite(previous) && timestamp - previous > 1.25))
+      throw invalidVideoTiming();
+    previous = timestamp;
+  };
+  for await (const packet of packets) {
+    signal.throwIfAborted();
+    if (!Number.isFinite(packet.timestamp)) throw invalidVideoTiming();
+    const index = pending.findIndex(value => value > packet.timestamp);
+    pending.splice(index === -1 ? pending.length : index, 0, packet.timestamp);
+    if (pending.length > 16) present(pending.shift()!);
+  }
+  for (const timestamp of pending) present(timestamp);
 }

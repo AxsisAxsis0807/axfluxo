@@ -1,4 +1,6 @@
 "use client";
+
+import { waitForMediaState } from "../../services/video/media-readiness";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   initialShortRange,
@@ -41,48 +43,26 @@ const ALL_VERSIONS_MEDIA_ACCEPT =
   ".mp3,.wav,.m4a,.aac,.flac,.ogg,.oga,.aif,.aiff,.opus,.mp4,.mov,.m4v,.webm,.mkv";
 const detachedMedia = () => null;
 
-function metadata(file: File, url: string): Promise<Source> {
-  return new Promise((resolve, reject) => {
-    const media = document.createElement("video");
-    media.preload = "metadata";
-    media.playsInline = true;
-    const cleanup = () => {
-      clearTimeout(timer);
-      media.removeAttribute("src");
-      media.load();
+async function metadata(file: File, url: string): Promise<Source> {
+  const media = document.createElement("video");
+  media.preload = "metadata";
+  media.playsInline = true;
+  try {
+    await waitForMediaState(media,
+      () => media.readyState >= 1 && Number.isFinite(media.duration) && media.duration > 0,
+      undefined, () => { media.src = url; },
+      "素材の長さを読み取れません。接続と形式を確認してください。",
+      "この素材の形式は端末で再生できません。",
+    );
+    const { duration, videoWidth: width, videoHeight: height } = media;
+    return {
+      id: crypto.randomUUID(), file, url, duration, width, height,
+      start: 0, end: duration, markers: "",
     };
-    const timer = setTimeout(() => {
-      cleanup();
-      reject(Error("素材の読み込みがタイムアウトしました。"));
-    }, 30_000);
-    media.onloadedmetadata = () => {
-      const { duration, videoWidth: width, videoHeight: height } = media;
-      media.onloadedmetadata = null;
-      media.onerror = null;
-      cleanup();
-      if (!Number.isFinite(duration) || duration <= 0) {
-        reject(Error("この素材の長さを読み取れません。"));
-        return;
-      }
-      resolve({
-        id: crypto.randomUUID(),
-        file,
-        url,
-        duration,
-        width,
-        height,
-        start: 0,
-        end: duration,
-        markers: "",
-      });
-    };
-    media.onerror = () => {
-      media.onerror = null;
-      cleanup();
-      reject(Error("この素材の形式は端末で再生できません。"));
-    };
-    media.src = url;
-  });
+  } finally {
+    media.removeAttribute("src");
+    media.load();
+  }
 }
 export default function LocalVideoTool({
   mode,

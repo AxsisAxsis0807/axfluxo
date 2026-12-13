@@ -1,3 +1,5 @@
+import { transitionRecorder } from "./local-recorder";
+import { waitForMediaState } from "./media-readiness";
 import {
   encodeFailureCategory,
   setEncodeReport,
@@ -110,32 +112,6 @@ function wait(ms: number, signal: AbortSignal) {
       resolve();
     }, ms);
     signal.addEventListener("abort", aborted, { once: true });
-  });
-}
-function mediaReady(
-  media: HTMLVideoElement,
-  event: "loadeddata" | "seeked",
-  signal: AbortSignal,
-) {
-  return new Promise<void>((resolve, reject) => {
-    const cleanup = () => {
-      clearTimeout(timer);
-      media.removeEventListener(event, done);
-      media.removeEventListener("error", fail);
-      signal.removeEventListener("abort", fail);
-    };
-    const done = () => {
-      cleanup();
-      resolve();
-    };
-    const fail = () => {
-      cleanup();
-      reject(Error("素材を読み込めません。接続と形式を確認してください。"));
-    };
-    const timer = setTimeout(fail, 30_000);
-    media.addEventListener(event, done, { once: true });
-    media.addEventListener("error", fail, { once: true });
-    signal.addEventListener("abort", fail, { once: true });
   });
 }
 function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -351,13 +327,18 @@ async function recordLocal(
     if (e.data.size) chunks.push(e.data);
   };
   let recordError: Error | null = null;
-  const stopped = new Promise<void>((resolve) => {
-    recorder.onstop = () => resolve();
-  });
+  let stopping = false;
   recorder.onerror = () => {
-    recordError = Error("端末内エンコードに失敗しました。");
+    recordError ??= Error("端末内エンコードに失敗しました。");
   };
-  let recordingStarted = false;
+  recorder.onstop = () => {
+    if (!stopping) recordError ??= Error("録画が途中で停止しました。");
+  };
+  const transition = async (operation: Parameters<typeof transitionRecorder>[1]) => {
+    if (recordError) throw recordError;
+    await transitionRecorder(recorder, operation, signal);
+    if (recordError) throw recordError;
+  };
   let elapsed = 0;
   let outputBytes = 0;
   const collect = recorder.ondataavailable;
@@ -376,7 +357,7 @@ async function recordLocal(
       // Keep the existing recorder and audio graph running during the explicit
       // inter-file silence. Do not include source loading time in the gap.
       if (index && gap) {
-        recorder.resume();
+        await transition("resume");
         const started = performance.now();
         for (;;) {
           signal.throwIfAborted();
@@ -387,29 +368,29 @@ async function recordLocal(
           if (seconds >= gap) break;
           await wait(Math.min(16, (gap - seconds) * 1000), signal);
         }
-        recorder.pause();
+        await transition("pause");
         elapsed += gap;
         budget.processing += gap;
       }
       const url = await piece.url();
       signal.throwIfAborted();
-      const ready = mediaReady(media, "loadeddata", signal);
-      media.src = url;
-      media.load();
-      await ready;
+      const mediaError = "素材を読み込めません。接続と形式を確認してください。";
+      await waitForMediaState(media, () => media.readyState >= 2, signal, () => {
+        media.src = url;
+        media.load();
+      }, mediaError, mediaError);
       if (piece.start > 0) {
-        const seek = mediaReady(media, "seeked", signal);
-        media.currentTime = piece.start;
-        await seek;
+        await waitForMediaState(media, () =>
+          !media.seeking && Math.abs(media.currentTime - piece.start) <= 1 / 120,
+          signal, () => { media.currentTime = piece.start; }, mediaError, mediaError);
       }
       drawFrame(elapsed);
       if (recorder.state === "inactive") {
-        recorder.start(1000);
-        recordingStarted = true;
-        recorder.pause();
+        await transition("start");
+        await transition("pause");
       }
       await playForEncode(media, signal, status);
-      recorder.resume();
+      await transition("resume");
       drawFrame(elapsed);
       let last = media.currentTime,
         stalled = performance.now();
@@ -431,13 +412,13 @@ async function recordLocal(
         last = current;
         if (rest && budget.processing >= 600) {
           media.pause();
-          recorder.pause();
+          await transition("pause");
           status("4分休憩中（処理と録画を停止しています）");
           await wait(240_000, signal);
           budget.processing = 0;
           stalled = performance.now();
           await playForEncode(media, signal, status);
-          recorder.resume();
+          await transition("resume");
         }
         progress((elapsed + current - piece.start) / total);
         status(
@@ -446,12 +427,12 @@ async function recordLocal(
         await wait(16, signal);
       }
       media.pause();
-      recorder.pause();
+      await transition("pause");
       elapsed += piece.end - piece.start;
     }
     signal.throwIfAborted();
-    if (recorder.state !== "inactive") recorder.stop();
-    await stopped;
+    stopping = true;
+    await transition("stop");
     signal.throwIfAborted();
     if (recordError) throw recordError;
     const blob = new Blob(chunks, { type: mimeType });
@@ -472,14 +453,18 @@ async function recordLocal(
         (mimeType.startsWith("video/mp4") ? ".mp4" : ".webm"),
     };
   } finally {
-    if (recorder.state !== "inactive") recorder.stop();
+    recorder.ondataavailable = recorder.onerror = recorder.onstop = null;
+    try {
+      if (recorder.state !== "inactive") recorder.stop();
+    } catch {
+      // The stream may have ended before cleanup. Always release its resources.
+    }
+    stream.getTracks().forEach((track) => track.stop());
     media.pause();
-    if (recordingStarted) await stopped;
     media.removeAttribute("src");
     media.load();
     media.remove();
     source.disconnect();
     gain?.disconnect();
-    stream.getTracks().forEach((t) => t.stop());
   }
 }

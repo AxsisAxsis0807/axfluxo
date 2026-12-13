@@ -11,6 +11,7 @@ import type { AuthenticatedApi } from "../../src/services/cloud-library/client";
 vi.mock(import("../../src/services/video/all-versions-canvas"), async (original) => ({
   ...await original(),
   loadReferenceFonts: vi.fn(async () => {}),
+  provisionalArtwork: vi.fn(() => ({} as HTMLCanvasElement)),
   referenceArtwork: vi.fn(async () => ({} as HTMLCanvasElement)),
   referenceCanvasTitle: vi.fn(() => () => {}),
 }));

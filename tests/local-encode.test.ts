@@ -20,6 +20,7 @@ for (const cancelDuringRest of [false, true])
       style: { cssText: "" },
       src: "",
       ended: false,
+      readyState: 0,
       play: async () => {
         playing = true;
         started = Date.now();
@@ -29,7 +30,11 @@ for (const cancelDuringRest of [false, true])
         playing = false;
       },
       load() {
-        setTimeout(() => media.dispatchEvent(new Event("loadeddata")), 0);
+        media.readyState = 0;
+        setTimeout(() => {
+          media.readyState = 2;
+          media.dispatchEvent(new Event("loadeddata"));
+        }, 0);
       },
       remove: vi.fn(),
       removeAttribute: vi.fn(),
@@ -53,28 +58,30 @@ for (const cancelDuringRest of [false, true])
       createElement: (tag: string) => (tag === "canvas" ? canvas : media),
       body: { append: vi.fn() },
     });
-    class Recorder {
+    class Recorder extends EventTarget {
       static isTypeSupported() {
         return true;
       }
       state = "inactive";
-      onstop: (() => void) | null = null;
       start() {
         this.state = "recording";
         states.push("start");
+        this.dispatchEvent(new Event("start"));
       }
       pause() {
         this.state = "paused";
         states.push("pause");
+        this.dispatchEvent(new Event("pause"));
       }
       resume() {
         this.state = "recording";
         states.push("resume");
+        this.dispatchEvent(new Event("resume"));
       }
       stop() {
         this.state = "inactive";
         states.push("stop");
-        this.onstop?.();
+        this.dispatchEvent(new Event("stop"));
       }
     }
     vi.stubGlobal("MediaRecorder", Recorder);

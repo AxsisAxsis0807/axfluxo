@@ -475,7 +475,7 @@ export async function encodeTimedLocal(
     canvas.width = canvas.height = 0;
     stage = "validate";
     status("完成MP4の音声と映像を検査中…");
-    await validateLocalOutput(blob, signal, { duration: total });
+    await validateLocalOutput(blob, signal, { duration: total, videoFrameRate: fps });
     return {
       blob,
       filename: job.filename.replace(/\.(mp4|webm)$/i, "") + ".mp4",

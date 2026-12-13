@@ -9,8 +9,7 @@ import { ContentCache } from "./content-cache";
 import { imageForEncode, type LocalEncodeJob } from "./local-encode";
 import { createLatestPromiseCache } from "./latest-promise-cache";
 import {
-  drawAllVersionsCover,
-  drawBlurredCover,
+  provisionalArtwork,
   drawReferenceFrame,
   loadReferenceFonts,
   referenceArtwork,
@@ -60,11 +59,12 @@ export function restoreCloudLocalJob(value: CloudLocalRecipe): RecoverableLocalJ
 
 type PreparedArtwork = {
   artwork: HTMLCanvasElement | null;
-  cover: HTMLImageElement | null;
+  provisional: HTMLCanvasElement | null;
   overlays: HTMLImageElement[];
 };
 const preparedAllVersions = createLatestPromiseCache<PreparedArtwork>();
 const sharedImages = new ContentCache<HTMLImageElement>(96);
+const sharedArtwork = createLatestPromiseCache<HTMLCanvasElement>();
 let activeSnapshot: object | undefined;
 
 
@@ -105,7 +105,7 @@ export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: Au
     const overlayKey = JSON.stringify([scope, project.design, project.removeNumbers, names, versions]);
     const overlayKeys = versions.map((_, index) => JSON.stringify([overlayKey, index]));
     const keep = new Set(reference ? [] : [coverKey, ...overlayKeys]);
-    const { artwork, cover: staticCover, overlays } =
+    const { artwork, provisional, overlays } =
       await preparedAllVersions.get(key, async () => {
         const snapshot = {};
         activeSnapshot = snapshot;
@@ -114,19 +114,18 @@ export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: Au
         if (reference) await loadReferenceFonts(names);
         const loadImage = (imageKey: string, load: () => Promise<HTMLImageElement>) =>
           activeSnapshot === snapshot ? sharedImages.get(imageKey, load) : load();
-        const prepareCover = async () => imageForEncode(await access(project.cover!.versionId));
-        const cover = project.cover
-          ? await (reference ? prepareCover() : loadImage(coverKey, prepareCover))
-          : null;
+        const coverId = project.cover?.versionId;
+        const prepareCover = async (id: string) => imageForEncode(await access(id));
+        const prepareBackdrop = (kind: "reference" | "provisional", load: () => Promise<HTMLCanvasElement>) =>
+          activeSnapshot === snapshot
+            ? sharedArtwork.get(JSON.stringify([scope, kind, coverId, width, height]), load)
+            : load();
         if (reference) {
-          // The finished artwork owns the pixels; the cache does not retain
-          // the original decoded cover in addition to that canvas.
-          return {
-            artwork: await referenceArtwork(cover, width, height),
-            cover: null,
-            overlays: [],
-          };
+          const artwork = await prepareBackdrop("reference", async () =>
+            referenceArtwork(coverId ? await prepareCover(coverId) : null, width, height));
+          return { artwork, provisional: null, overlays: [] };
         }
+        const cover = coverId ? await loadImage(coverKey, () => prepareCover(coverId)) : null;
         if (!cover) throw Error("カバー画像を選択してください。");
         const overlays: HTMLImageElement[] = [];
         for (let i = 0; i < versions.length; i++) {
@@ -135,7 +134,9 @@ export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: Au
             return imageForEncode(`data:image/png;base64,${result.png}`);
           }));
         }
-        return { artwork: null, cover, overlays };
+        const provisional = await prepareBackdrop("provisional", async () =>
+          provisionalArtwork(cover, width, height, "cloud"));
+        return { artwork: null, provisional, overlays };
       });
     const drawTitle = reference ? referenceCanvasTitle(names) : null;
     return [
@@ -156,16 +157,10 @@ export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: Au
               project.design, drawTitle);
             return;
           }
-          if (!staticCover) return;
+          if (!provisional) return;
+          ctx.drawImage(provisional, 0, 0);
           ctx.save();
           ctx.scale(width / 1920, height / 1080);
-          ctx.fillStyle = "black";
-          ctx.fillRect(0, 0, 1920, 1080);
-          drawBlurredCover(ctx, staticCover, 1920, 1080, 2150, 1210, 0.7);
-          const size = 605;
-          drawAllVersionsCover(ctx, staticCover, (1920 - size) / 2, 130, size);
-          ctx.fillStyle = "rgba(0,0,0,.48)";
-          ctx.fillRect(96, 842, 1728, 162);
           const frame = Math.floor(seconds * 60),
             i = versions.findIndex(
               (v) => frame >= v.startFrame && frame < v.endFrame,

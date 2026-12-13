@@ -62,3 +62,81 @@ it("accepts real video/audio packets and rejects a nonempty audio-only MP4 befor
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+it("checks the muxed frame grid even when both tracks reach the requested end", async () => {
+  const { ALL_FORMATS, BlobSource, BufferTarget, EncodedAudioPacketSource,
+    EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } =
+    await import("mediabunny");
+  const dir = await mkdtemp(join(tmpdir(), "frame-grid-"));
+  try {
+    const path = join(dir, "source.mp4");
+    execFileSync("ffmpeg", [
+      "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=32x32:rate=60:duration=1",
+      "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1",
+      "-c:v", "libx264", "-threads", "1", "-bf", "2", "-c:a", "aac", "-y", path,
+    ]);
+    const signal = new AbortController().signal;
+    const timing = { duration: 1, videoFrameRate: 60 };
+    const blob = new Blob([await readFile(path)], { type: "video/mp4" });
+    await expect(validateLocalOutput(blob, signal, timing)).resolves.toBeUndefined();
+    for (const corrupt of ["missing", "duplicate"] as const) {
+      const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+      try {
+        const video = (await input.getPrimaryVideoTrack())!;
+        const audio = (await input.getPrimaryAudioTrack())!;
+        const target = new BufferTarget();
+        const output = new Output({ format: new Mp4OutputFormat(), target });
+        const vs = new EncodedVideoPacketSource("avc");
+        const as = new EncodedAudioPacketSource("aac");
+        output.addVideoTrack(vs);
+        output.addAudioTrack(as);
+        await output.start();
+        const videoConfig = (await video.getDecoderConfig())!;
+        const audioConfig = (await audio.getDecoderConfig())!;
+        for await (const packet of new EncodedPacketSink(video).packets()) {
+          const frame = Math.round(packet.timestamp * 60);
+          if (frame !== 30) await vs.add(packet, { decoderConfig: videoConfig });
+          if (frame === 30 && corrupt === "duplicate") {
+            await vs.add(packet.clone({ timestamp: 29 / 60 }), { decoderConfig: videoConfig });
+          }
+        }
+        for await (const packet of new EncodedPacketSink(audio).packets()) {
+          await as.add(packet, { decoderConfig: audioConfig });
+        }
+        await output.finalize();
+        const broken = new Blob([target.buffer!], { type: "video/mp4" });
+        // Exercise the same duration and audio assertions on the corrupt file.
+        await expect(validateLocalOutput(broken, signal, { duration: 1 })).resolves.toBeUndefined();
+        await expect(validateLocalOutput(broken, signal, timing)).rejects.toThrow("フレーム時刻");
+        const recorder = validateLocalOutput(broken, signal, { duration: 1, legacyRecorder: true });
+        if (corrupt === "duplicate") await expect(recorder).rejects.toThrow("フレーム時刻");
+        else await expect(recorder).resolves.toBeUndefined();
+      } finally {
+        input.dispose();
+      }
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("rejects a recorder timeline with an interior stall and matching track ends", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "recorder-stall-"));
+  try {
+    const path = join(dir, "stalled.mp4");
+    execFileSync("ffmpeg", [
+      "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=32x32:rate=30:duration=3",
+      "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=3",
+      "-vf", "select=not(between(t\\,0.3\\,2.1))", "-fps_mode", "vfr",
+      "-c:v", "libx264", "-threads", "1", "-c:a", "aac", "-y", path,
+    ]);
+    const signal = new AbortController().signal;
+    const blob = new Blob([await readFile(path)], { type: "video/mp4" });
+    await expect(validateLocalOutput(blob, signal, { duration: 3 })).resolves.toBeUndefined();
+    await expect(validateLocalOutput(blob, signal, {
+      duration: 3, legacyRecorder: true,
+    })).rejects.toThrow("フレーム時刻");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
