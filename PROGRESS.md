@@ -411,6 +411,7 @@
   - ローカル Chromium 156.0.8078.4: `track-boundaries --grep "three direct boundaries" --project=chromium --repeat-each=20 --retries=0` は **20/20 成功**（各7〜11秒、合計4.2分）。
   - 既存の回帰試験「finishing waveform analysis keeps the Version boundary action in place」（390×664）を維持。
   - CI [49100188252](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49100188252) の step 10「Repeat the direct boundary workflow on Chromium and WebKit」は基準 HEAD `6c83efc` で成功（両ブラウザー各20回）。同runのstep 12（広範なブラウザー試験）は失敗しているが、ログは認証が必要で取得できず、失敗した試験名は未確定。
+  - 本記録コミット `90cea6a`（コード差分なし）でも音声監査 [49113966445](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49113966445) を再実行し、step 10（Chromium/WebKit 20回反復）と step 12（広範なブラウザー試験）が成功。前回の step 12 失敗は今回再現しなかった。
 - 未確認・残存:
   - このVMではWebKitを実行できない（GTK/GStreamer/EGLのシステムライブラリが無く、root権限も無い）。WebKitの20回はCIの結果のみを根拠とする。
   - 実機iPhone Safariでの20回反復、波形解析と同時操作の実機確認は未実施。
