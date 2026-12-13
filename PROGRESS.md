@@ -467,4 +467,5 @@
 
 - WebKit の実機・ローカル実行、実機iPhone Safari、IndexedDBの実障害・容量不足・複数タブ同時操作、実クラウドのRange/CORS/署名URL、参照動画との画素比較、全フレームのプレビュー一致比較は未実施（モックと障害注入の範囲）。
 - すべてソフトウェア描画のヘッドレス環境の測定。実機の処理時間・メモリ・発熱は未確認。
+- Push 後の CI: `4d9be07` の CI [49176956705](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49176956705) 成功、音声監査 [49176956695](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49176956695) 成功（対象ジョブとFNF比較のChromium・WebKit両方）。Pages [49176956700](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49176956700) は第3部の `Verify Supabase before publishing` で失敗。
 - 判定: 第2部は **PASS（ローカルChromiumのブラウザー試験62件成功、うち音声終端2件、品質27件、復元33件。CIの音声監査とCIは成功）**。実機とWebKitの実値は未確認のため全体はNo-Goのまま、mainへのマージは行わない。
