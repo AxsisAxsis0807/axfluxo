@@ -22,6 +22,7 @@ import { inspectTimedAudio, localAudioRate, timedAudio, type AudioIntervalPlan }
 import { setEncodeReport } from "./local-encode-diagnostics";
 import { aacPacketStartSample, localAudioBitrate } from "./local-timed-aac";
 import { validateLocalOutput } from "./local-output";
+import { advancePcmClock, createAudioPacketTrace } from "./local-audio-clock";
 
 const fps = 60;
 const samplesPerFrame = localAudioRate / fps;
@@ -127,6 +128,7 @@ export async function encodeTimedLocal(
 
   status("音声エンコーダーの時刻を確認中…");
   let nextAacSample = codecs[1] === "aac" ? await aacPacketStartSample() : 0;
+  const initialAacSample = nextAacSample;
   signal.throwIfAborted();
   const createCanvas = (readback: boolean) => {
     const element = document.createElement("canvas");
@@ -220,10 +222,13 @@ export async function encodeTimedLocal(
   // The audio-only target lets Mediabunny manage native priming and backpressure.
   let audioPackets = Promise.resolve();
   let audioError: unknown;
+  const nativeAudioTrace = createAudioPacketTrace();
+  const authoredAudioTrace = createAudioPacketTrace();
   const audio = new AudioSampleSource({
     codec: codecs[1],
     bitrate: localAudioBitrate,
     onEncodedPacket(packet, metadata) {
+      nativeAudioTrace.record(packet.timestamp, packet.duration);
       if (codecs[1] === "aac") {
         // AAC-LC access units contain 1024 PCM samples. Some WebKit backends
         // report discontinuous chunk timestamps for consecutive units. Keep
@@ -238,6 +243,7 @@ export async function encodeTimedLocal(
       }
       const duration = Math.min(packet.duration, total - packet.timestamp);
       if (duration <= 0) return;
+      authoredAudioTrace.record(packet.timestamp, duration);
       audioPackets = audioPackets
         .then(() =>
           audioTrack.add(
@@ -271,11 +277,11 @@ export async function encodeTimedLocal(
   };
   signal.addEventListener("abort", abort, { once: true });
   const writeAudio = async (sample: AudioSample) => {
-    const end =
-      Math.round(sample.timestamp * localAudioRate) + sample.numberOfFrames;
+    let end: number;
     let faded: AudioSample | undefined;
     try {
       stage = "audio-add";
+      end = advancePcmClock(audioWrittenEnd, totalSamples, sample.timestamp, sample.numberOfFrames, localAudioRate);
       const fade = job.audioFadeOutSeconds;
       if (fade && end / localAudioRate > total - fade) {
         const frames = sample.numberOfFrames;
@@ -422,6 +428,8 @@ export async function encodeTimedLocal(
     }
     signal.throwIfAborted();
     stage = "finalize";
+    if (audioWrittenEnd !== totalSamples)
+      throw Error(`音声時刻の終端が指定区間に一致しません（${audioWrittenEnd}/${totalSamples} samples）。`);
     video.close();
     if (codecs[1] === "aac") {
       // Some native AAC encoders retain trailing input on flush. Feed a
@@ -467,6 +475,8 @@ export async function encodeTimedLocal(
     const details = {
       stage, piece: pieceIndex + 1, pieces: pieces.length,
       frame, fps, seconds: frame / fps, audioCursor, audioWrittenEnd, totalSamples,
+      audioCodec: codecs[1], initialAacSample, nextAacSample,
+      nativeAudio: nativeAudioTrace.snapshot(), authoredAudio: authoredAudioTrace.snapshot(),
       width: canvas.width, height: canvas.height, bytes,
       chunks: chunks.length, pixelReadback,
       decoder: plans[pieceIndex]?.decoder ?? "streaming",
