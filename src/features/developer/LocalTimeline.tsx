@@ -367,23 +367,6 @@ export default function LocalTimeline({
   };
   return (
     <section aria-label="素材のタイムライン">
-      <p role="status">
-        {analysisEnabled
-          ? messages[analysis.status]
-          : "波形解析は未開始です。素材のプレビューとは別に開始できます。"}{" "}
-        {analysisEnabled && analysis.status === "failed" ? analysis.reason : ""}
-      </p>
-      {busy && (
-        <button type="button" onClick={analysis.cancel}>
-          波形解析をキャンセル
-        </button>
-      )}
-      {analysisEnabled &&
-        ["cancelled", "paused", "failed"].includes(analysis.status) && (
-        <button type="button" onClick={analysis.retry}>
-          波形を再解析
-        </button>
-      )}
       <button
         type="button"
         aria-pressed={editing}
@@ -413,7 +396,6 @@ export default function LocalTimeline({
           ? "暗い部分は除外範囲です。ツマミで再び含められます。"
           : "通常操作は選択したトリミング範囲内に制限されます。"}
       </p>
-      <p role="status">{detail.status}</p>
       <output aria-label="中央プレイヘッド時刻">
         {(current / 1e6).toFixed(6)} 秒
       </output>
@@ -542,6 +524,25 @@ export default function LocalTimeline({
         media={media}
         bounds={bounds}
       />
+      {/* Waveform status changes while editing. Keep it below the interactive controls. */}
+      <p role="status">
+        {analysisEnabled
+          ? messages[analysis.status]
+          : "波形解析は未開始です。素材のプレビューとは別に開始できます。"}{" "}
+        {analysisEnabled && analysis.status === "failed" ? analysis.reason : ""}
+      </p>
+      {busy && (
+        <button type="button" onClick={analysis.cancel}>
+          波形解析をキャンセル
+        </button>
+      )}
+      {analysisEnabled &&
+        ["cancelled", "paused", "failed"].includes(analysis.status) && (
+        <button type="button" onClick={analysis.retry}>
+          波形を再解析
+        </button>
+      )}
+      <p role="status">{detail.status}</p>
     </section>
   );
 }
