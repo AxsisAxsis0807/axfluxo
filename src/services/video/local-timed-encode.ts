@@ -21,6 +21,7 @@ import { audioFadeGain, type LocalEncodeJob } from "./local-encode";
 import { inspectTimedAudio, localAudioRate, timedAudio, type AudioIntervalPlan } from "./local-timed-audio";
 import { setEncodeReport } from "./local-encode-diagnostics";
 import { aacPacketStartSample, localAudioBitrate } from "./local-timed-aac";
+import { opusPacketSamples } from "./local-timed-opus";
 import { validateLocalOutput } from "./local-output";
 
 const fps = 60;
@@ -127,6 +128,7 @@ export async function encodeTimedLocal(
 
   status("音声エンコーダーの時刻を確認中…");
   let nextAacSample = codecs[1] === "aac" ? await aacPacketStartSample() : 0;
+  let nextOpusSample: number | undefined;
   signal.throwIfAborted();
   const createCanvas = (readback: boolean) => {
     const element = document.createElement("canvas");
@@ -234,6 +236,17 @@ export async function encodeTimedLocal(
         packet = packet.clone({
           timestamp: first / localAudioRate,
           duration: 1024 / localAudioRate,
+        });
+      } else if (codecs[1] === "opus") {
+        // WebKit can repeat its final chunk timestamp while draining Opus.
+        // Advance by encoded samples instead of muxing several packets at the
+        // same time, which gives all but one a zero MP4 duration.
+        const first = nextOpusSample ?? Math.round(packet.timestamp * localAudioRate);
+        const samples = opusPacketSamples(packet.data);
+        nextOpusSample = first + samples;
+        packet = packet.clone({
+          timestamp: first / localAudioRate,
+          duration: samples / localAudioRate,
         });
       }
       const duration = Math.min(packet.duration, total - packet.timestamp);
@@ -423,8 +436,8 @@ export async function encodeTimedLocal(
     signal.throwIfAborted();
     stage = "finalize";
     video.close();
-    if (codecs[1] === "aac") {
-      // Some native AAC encoders retain trailing input on flush. Feed a
+    if (codecs[1] === "aac" || codecs[1] === "opus") {
+      // Native AAC and Opus encoders may retain trailing input on flush. Feed a
       // bounded drain block and discard access units past the presentation end.
       // No drain samples extend the MP4 timeline.
       const drain = new AudioSample({

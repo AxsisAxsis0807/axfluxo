@@ -171,6 +171,43 @@
 - [ ] 実機 iPhone Safari の書き出し・保存は未検証。
 - [ ] Supabase は正しい project URL と publishable key を repository variables（`NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`）に設定する必要がある。現在の既定値は DNS が存在しない。認証検証は fail-closed のまま。
 
+## 2026-12-12 — ALL VERSIONS 集中修正・第4回（中断作業の再開、AV-09、反復・長尺検証）
+
+- 作業者: Codex。基準コミット: `b210afc`。この節は第3回の続きであり、過去の記録を消していない。
+- 対象: ALL VERSIONS の端末内書き出し、予約時の画像保持、既存の共通エンコーダー検証。FNF SHOWCASE 固有の機能・演出は変更していない。
+- 検証時点の判定: **AV-09 の WebKit Opus 経路は修正し、実ファイルで再検証済み。PC/モバイルのトリミング各20回と30秒・3version・連続予約を実施済み。Supabase 復旧と実機 iPhone Safari は未完了／未検証。**
+
+### 原因調査と修正
+
+1. **AV-09 の原因判定を訂正。** 第3回では WebKit の1秒出力が映像1.000秒・音声0.987秒になる原因を「AACの最終ユニット」と記した。今回の実行で、該当 WebKit は実際には `VP9/Opus` を選択していると確認した。Opus エンコーダーの通知する時刻・長さは排出時に重複または不正確になり、1秒分のPCMを投入してもMP4の音声終端が0.987秒になっていた。したがって第3回のAACというコーデック判定は誤りで、正しくは**WebKitのOpusパケット時刻とプリスキップ**の問題である。
+2. `src/services/video/local-timed-opus.ts` に RFC 6716 のTOCからOpusパケット内の実フレーム数・サンプル数を求める処理を追加した。空・不完全・120ms超の不正パケットは拒否する。`local-timed-encode.ts` では先頭パケットの時刻から実サンプル数で連続した時刻と長さを設定し、AACと同様にOpusも末尾のエンコーダー排出を行う。指定区間より後のパケットはMP4に入れない。**完成検査の1ms許容、音声ビットレート、映像ビットレート、60fps、出力尺は緩めていない。**
+3. 原因調査の途中で、WebKitが返す `packet.duration` をそのまま使った試作は、MP4が1秒を申告しても実際には音声を約20msしか復号できなかった。新規の実ファイル回帰試験がこれを検出したため、その試作は残さず、Opusの符号化データにあるTOCを読む方式に変更した。最終方式では先頭・末尾の音を復号して確認した。
+4. **AV-07 の保持上限を追加。** `cloud-local-job.ts` の予約間共有画像を `ContentCache` に移し、最大96件のLRU保持、失敗したdecodeの破棄、現在の予約が使わないcover・文字overlayの整理を行う。文字画像のキーに全描画設定・名前・version区間を含め、設定変更後に古い画像を再利用しない。非同期の別プロジェクト構築で共有artworkのスロットが入れ替わっても、開始した構築が自分のartworkを待つよう参照を固定した。既存の予約ジョブが保持する描画画像は破棄しない。
+5. WebKit WPE ではBlob URLの動画を生成できてもPlaywrightの `download` イベントが出ないことがある。`local-timed-encode.spec.ts` は生成済みBlob URLから**同じバイト列**を読み、従来どおり `ffprobe`・`ffmpeg` で検査する方式にした。製品の保存処理や試験の期待値は変えていない。
+
+### 追加した検証と結果
+
+- `tests/video/local-timed-opus.test.ts`: TOCの2.5ms、20ms、複数フレームと不正パケットを検証。`tests/video/content-cache.test.ts`: 同一decodeの共有、LRU、失敗後の再読み込み、不要キーの整理を検証。
+- `server/tests/browser/all-versions-opus-tail.spec.ts`: WebKitの1秒実MP4について、映像・音声が各1.000秒、映像60フレーム、ffmpeg復号後の音声先頭・末尾20msに実際の音があることを確認。Chromiumでも成功。
+- 既存の `local-timed-encode.spec.ts`: WebKitとChromiumで成功。2音源、3version、トリム、version境界、明示的な無音区間、60fpsの一意なフレーム時刻、音声パケットの連続性、両端の音を実MP4で検査した。
+- `npm test`（完全なffmpegをPATHへ設定）: **59ファイル・483試験成功**。`npm run lint`、`npm run typecheck`、`git diff --check`: 成功。
+- Chromium対象回帰（ALL VERSIONS、画像耐性、クラウド予約復元、時刻付き書き出し、新規1秒試験）: **8/8成功**。WebKit 27.2・iPhone 13エミュレーションの同系統対象試験: **7/7成功**。WebKitの既存V4共通処理試験も**1/1成功**し、1080p60 MP4を2回最後まで復号した。
+- トリミング試験 `timeline-queue.spec.ts` をChromiumで `--repeat-each=20` 実行: **PC幅20/20、モバイル幅20/20、計40/40成功**（8.2分）。モバイル幅はブラウザのviewport設定であり、実機Safariではない。初回の並列実行では2つのPlaywrightプロセスが同じ出力フォルダを使いトレースが欠けたため、その結果を採用せず、専用フォルダで40回すべてやり直した。
+
+### 長尺・複数version・連続予約の計測
+
+- `scripts/benchmark-all-versions.mjs` を追加。実際のALL VERSIONS暫定layout、1920×1080、30秒のWAV、10秒・20秒の境界による3version、60fpsで計測した。Chrome `159.0.8154.58` のVM実行であり、端末・ブラウザごとの性能値ではない。
+- **2件連続予約:** 1件目274,656ms、2件目264,557ms、合計539,216ms（約8分59秒）。両方の出力は2,021,294バイト。描画中にサンプリングしたページのJSヒープ最大は38,991,137バイト。ブラウザ各プロセスのRSSを合計した最大は3,533.88MiB。後者は共有メモリを重複計上し得る**プロセスRSS合計**で、端末全体の実メモリ使用量や厳密な物理メモリピークではない。結果は `artifacts/all-versions-benchmark.json`。
+- **独立した1件の実ファイル検査:** 250,177ms、2,021,294バイト。JSヒープ最大41,581,457バイト、プロセスRSS合計最大3,501.85MiB。`ffprobe` で映像30.000秒・音声30.000秒・映像1800フレームを確認し、`ffmpeg -xerror` で映像・音声の全編を復号した。末尾20msの音声RMSは0.5455で、音の欠落は検出されなかった。結果は `artifacts/all-versions-benchmark-1.json`。2件連続予約の各ファイルについてはアプリ内のパケット検査を通したが、外部の全編復号はこの独立した1件で行った。
+
+### 調査中に見つかった対象外の失敗と残存事項
+
+- Chromiumの広い28件実行は **27成功・1失敗**。失敗はFNFの短い復元ジョブで、初回の `MediaRecorder` が音声のみのMP4を返すことがある問題だった。単独反復でも4/5成功、診断反復では最初の2件が成功した後に「映像なし・音声あり」が連続した。録画開始順の変更、1回だけの再実行、CanvasのDOM保持を試したが安定しなかったため**すべて元へ戻した**。完成ファイル検査は失敗を検出し、音声のみのファイルを保存可能としない。FNF SHOWCASE固有の修正は今回の対象外で、最終差分にその経路の製品変更はない。この試験を成功として数えていない。
+- Supabaseの既定 project `nbyigfqkweodzlhwdryz.supabase.co` は再確認してもDNS解決不可（`getent hosts` 終了2）。有効な `NEXT_PUBLIC_SUPABASE_URL` と `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` は現環境にない。正しいURLと公開キーが提供されるまで、認証とSupabaseの実接続・復旧は**未完了**。認証検証を回避する変更はしていない。
+- このWebKit WPEはH.264/AAC素材のdecodeに対応しないため、既存のH.264/AAC素材を用いたWebKit再生・トリミング・予約・保存・復元の一連試験は環境制約で未検証。今回成功したWebKitのWAV→VP9/Opus実書き出しと区別する。実機iPhone Safariの写真アプリ保存、画面ロック、長時間処理、低メモリ状態も未検証。
+- 参照動画との主観的な画質比較、AV-07の共有キャッシュ単独の削減メモリ量、30秒を超える実素材・多数versionでのピーク物理メモリは未計測。上記の処理時間とメモリ値をこれらの代わりとはしない。
+- 検証時点では第4回分は未コミット。mainへの反映結果は後続の記録に追記する。
+
 ## 記録ルール
 
 - Codex が不具合特定・原因調査・修正・テストを担当する。第1修正と第2修正の完了時に本ファイルへ追記する。

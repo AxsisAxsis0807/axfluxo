@@ -1,0 +1,20 @@
+{
+  "durationSeconds": 30,
+  "versions": 3,
+  "reservations": 2,
+  "width": 1920,
+  "height": 1080,
+  "totalMs": 539215.8000000007,
+  "durationsMs": [
+    274656.4000000004,
+    264557.4000000004
+  ],
+  "peakJsHeapBytes": 38991137,
+  "bytes": [
+    2021294,
+    2021294
+  ],
+  "peakBrowserProcessRssSumMiB": 3533.87890625,
+  "measuredAt": "2026-12-12T07:04:18.018Z",
+  "browser": "159.0.8154.58"
+}
