@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -118,12 +118,14 @@ test("All Versions writes source-clock MP4 with trimmed audio and unique frame t
         !supported,
         "This browser lacks WebCodecs audio/video support.",
       );
-      const [download] = await Promise.all([
-        page.waitForEvent("download"),
-        page.getByText("Save").click(),
-      ]);
       const path = join(directory, `timed-${gap}.mp4`);
-      await download.saveAs(path);
+      // WebKit WPE can create a Blob URL but does not dispatch Playwright's
+      // download event for it. Read the exact encoded bytes through that URL.
+      const bytes = await page.evaluate(async () => {
+        const url = (document.querySelector("a") as HTMLAnchorElement).href;
+        return [...new Uint8Array(await (await fetch(url)).arrayBuffer())];
+      });
+      await writeFile(path, Buffer.from(bytes));
       const duration = 6.374 + gap;
       const inspect = (track: "v" | "a") =>
         JSON.parse(

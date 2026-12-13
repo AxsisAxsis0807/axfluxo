@@ -1,0 +1,27 @@
+{
+  "durationSeconds": 30,
+  "versions": 3,
+  "reservations": 1,
+  "width": 1920,
+  "height": 1080,
+  "totalMs": 250179.19999999925,
+  "durationsMs": [
+    250177
+  ],
+  "peakJsHeapBytes": 41581457,
+  "bytes": [
+    2021294
+  ],
+  "peakBrowserProcessRssSumMiB": 3501.84765625,
+  "outputs": [
+    {
+      "videoSeconds": 30,
+      "audioSeconds": 30,
+      "videoFrames": 1800,
+      "audioCodec": "opus",
+      "tailRms": 0.5454956640167632
+    }
+  ],
+  "measuredAt": "2026-12-12T09:09:51.055Z",
+  "browser": "159.0.8154.58"
+}

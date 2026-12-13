@@ -5,6 +5,7 @@ import { cloudClient, type AuthenticatedApi } from "../cloud-library/client";
 import { createVideoApiClient, currentVideoSessionSource } from "./api-client";
 import { projectsClient } from "./projects-client";
 import { fnfClient } from "./fnf-client";
+import { ContentCache } from "./content-cache";
 import { imageForEncode, type LocalEncodeJob } from "./local-encode";
 import { createLatestPromiseCache } from "./latest-promise-cache";
 import {
@@ -57,14 +58,15 @@ export function restoreCloudLocalJob(value: CloudLocalRecipe): RecoverableLocalJ
     pieces: [piece(range.startUs, range.endUs)] };
 }
 
-// Share preparation only for the same immutable snapshot and owner. Pending
-// work for older snapshots stays with its callers, not the global cache.
 type PreparedArtwork = {
   artwork: HTMLCanvasElement | null;
   cover: HTMLImageElement | null;
   overlays: HTMLImageElement[];
 };
 const preparedAllVersions = createLatestPromiseCache<PreparedArtwork>();
+const sharedImages = new ContentCache<HTMLImageElement>(96);
+let activeSnapshot: object | undefined;
+
 
 export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: AuthenticatedApi): Promise<RecoverableLocalJob[]> {
   // Parse creates a detached snapshot before the first asynchronous operation.
@@ -98,12 +100,23 @@ export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: Au
     const height = project.design.height,
       width = (height * 16) / 9;
     const key = JSON.stringify([recipe.ownerId, project]);
+    const scope = JSON.stringify([recipe.ownerId, project.id]);
+    const coverKey = JSON.stringify([scope, "cover", project.cover?.versionId]);
+    const overlayKey = JSON.stringify([scope, project.design, project.removeNumbers, names, versions]);
+    const overlayKeys = versions.map((_, index) => JSON.stringify([overlayKey, index]));
+    const keep = new Set(reference ? [] : [coverKey, ...overlayKeys]);
     const { artwork, cover: staticCover, overlays } =
       await preparedAllVersions.get(key, async () => {
+        const snapshot = {};
+        activeSnapshot = snapshot;
+        sharedImages.prune(imageKey => keep.has(imageKey));
         // Register the snapshot before waiting on fonts so a stalled job cannot displace a later one.
         if (reference) await loadReferenceFonts(names);
+        const loadImage = (imageKey: string, load: () => Promise<HTMLImageElement>) =>
+          activeSnapshot === snapshot ? sharedImages.get(imageKey, load) : load();
+        const prepareCover = async () => imageForEncode(await access(project.cover!.versionId));
         const cover = project.cover
-          ? await imageForEncode(await access(project.cover.versionId))
+          ? await (reference ? prepareCover() : loadImage(coverKey, prepareCover))
           : null;
         if (reference) {
           // The finished artwork owns the pixels; the cache does not retain
@@ -117,8 +130,10 @@ export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: Au
         if (!cover) throw Error("カバー画像を選択してください。");
         const overlays: HTMLImageElement[] = [];
         for (let i = 0; i < versions.length; i++) {
-          const result = await remote.text(project, i);
-          overlays.push(await imageForEncode(`data:image/png;base64,${result.png}`));
+          overlays.push(await loadImage(overlayKeys[i], async () => {
+            const result = await remote.text(project, i);
+            return imageForEncode(`data:image/png;base64,${result.png}`);
+          }));
         }
         return { artwork: null, cover, overlays };
       });
