@@ -95,7 +95,6 @@ export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: Au
     const remote = projectsClient(auth, recipe.ownerId);
     const reference = project.design.layout === "reference-pasa-v1";
     const names = projectNames(project), versions = versionIntervals(project);
-    const drawTitle = reference ? referenceCanvasTitle(names) : null;
     const height = project.design.height,
       width = (height * 16) / 9;
     if (reference) await loadReferenceFonts(names);
@@ -122,6 +121,7 @@ export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: Au
         }
         return { artwork: null, cover, overlays };
       });
+    const drawTitle = reference ? referenceCanvasTitle(names) : null;
     return [
       {
         cloudRecovery: recipe,
