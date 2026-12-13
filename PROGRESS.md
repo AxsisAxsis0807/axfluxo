@@ -400,3 +400,19 @@
 - 残存問題・未検証事項:
 - コミット / PR:
 - 判定（PASS / FAIL / 未確認、公開可否）:
+
+## 2026-12-13 — 残存修正 1/3：Version境界の再追加（Buffy / Freebuff）
+
+- 対象範囲: 第1部のみ。PR #60（`fix/av-followup-20261213`、基準 HEAD `6c83efc`、base main `f40314c`）。既存のDraft PRを再利用し、mainへのマージは行わない。
+- 報告された失敗: `server/tests/browser/track-boundaries.spec.ts` の削除後再追加で、期待 `10,21.05,30`、実際 `10,30`。WebKitで発生。
+- 原因: 追加・削除は同じボタンで、中央プレイヘッドから120ms以内の既存境界を削除、それ以外は追加する。失敗時は**波形解析の完了**で「波形解析をキャンセル」ボタンが消え、その上にあった解析メッセージと合わせて追加ボタンが約65px上へ移動していた。WebKitはmousedownとmouseupの対象が変わるとclickを発火しないため、Playwrightはクリックを送ったがReactのonClickは呼ばれず、入力欄もエラー表示も変わらなかった。Chromiumの390×664でも同じ移動を再現できた。
+- 修正: 既にPR #60内の `b5e6fcf`（Keep timeline controls fixed when waveform analysis completes）で、解析メッセージ・キャンセル・再解析・詳細状態をタイムラインの下へ移し、編集操作の位置を固定済み。今回の調査で追加のコード修正は不要と確認した。`LocalTimeline` のプレイヘッド（`centerTime`・`cursorSeek`）、`Timeline` のスクロール・タッチドラッグ・`onMarkerEdit`、`LocalVideoTool` の `onMarkerAdd`/`onMarkerDelete`/保存更新に、追加・削除の状態を失う競合は見つからなかった。
+- 検証（実行したもの）:
+  - ローカル Chromium 156.0.8078.4: `track-boundaries --grep "three direct boundaries" --project=chromium --repeat-each=20 --retries=0` は **20/20 成功**（各7〜11秒、合計4.2分）。
+  - 既存の回帰試験「finishing waveform analysis keeps the Version boundary action in place」（390×664）を維持。
+  - CI [49100188252](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49100188252) の step 10「Repeat the direct boundary workflow on Chromium and WebKit」は基準 HEAD `6c83efc` で成功（両ブラウザー各20回）。同runのstep 12（広範なブラウザー試験）は失敗しているが、ログは認証が必要で取得できず、失敗した試験名は未確定。
+- 未確認・残存:
+  - このVMではWebKitを実行できない（GTK/GStreamer/EGLのシステムライブラリが無く、root権限も無い）。WebKitの20回はCIの結果のみを根拠とする。
+  - 実機iPhone Safariでの20回反復、波形解析と同時操作の実機確認は未実施。
+  - CI step 12の失敗内容、全体E2E、Supabase、MediaRecorderは今回の範囲外／未確認。公開・mainマージは第3部完了まで行わない。
+- 判定: 第1部は **PASS（ローカルChromium 20/20、CI Chromium/WebKit 各20/20）**。実機WebKitは未確認。全体はNo-Goのまま。
