@@ -11,6 +11,8 @@ on:
       - 'src/services/video/local-timed-encode.ts'
       - 'src/services/video/local-project.ts'
       - 'src/services/video/local-encode.ts'
+      - 'src/services/video/local-recorder.ts'
+      - 'server/tests/browser/recorder-resilience.spec.ts'
       - 'src/services/video/export-queue.ts'
       - 'src/services/video/local-export-runtime.ts'
       - 'src/features/video-common/ExportDock.tsx'
@@ -53,7 +55,7 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
       - run: npx playwright install --with-deps chrome webkit
-      - run: npm run test:video:browser -- local-audio-eof local-timed-encode local-encode developer-entry recovery track-boundaries trim-handles cloud-local-recovery
+      - run: npm run test:video:browser -- local-audio-eof local-timed-encode local-encode developer-entry recovery track-boundaries trim-handles cloud-local-recovery recorder-resilience
       - name: Audit default and fallback codecs and retain audio tail evidence
         run: npm run test:video:browser -- all-versions-opus-tail --retries=0 --output=test-results/opus-tail
       - name: Repeat the direct boundary workflow on Chromium and WebKit

@@ -403,7 +403,13 @@ async function recordLocal(
         if (signal.aborted) cancelStart();
         try {
           await Promise.all([
-            transition("start", start.signal),
+            transition("start", start.signal, () => {
+              // Some recorders acknowledge start only after a fresh frame.
+              // Follow the running media clock while waiting for that event.
+              const time = Math.min(media.currentTime, piece.end);
+              if (!media.paused && time > piece.start)
+                drawFrame(elapsed + time - piece.start);
+            }),
             playForEncode(media, start.signal, status),
           ]);
         } finally {
