@@ -104,9 +104,12 @@ test(`one-second timed export keeps the first and last audio samples (${forceOpu
       return Math.sqrt(sum / (end - start));
     };
     const lateRms = rms(47424, 47856); // 0.988–0.997s, past the old 0.987s end
+    const evidence = { pair, streams: probe.streams, decodedSamples: pcm.byteLength / 4,
+      firstRms: rms(0), last20msRms: rms(48000 - 960), lateRms };
+    // Print the same values that are attached, so a list-reporter log keeps them.
+    console.log(`OPUS_TAIL_EVIDENCE ${JSON.stringify(evidence)}`);
     await testInfo.attach("codec-and-tail-evidence", {
-      body: JSON.stringify({ pair, streams: probe.streams, decodedSamples: pcm.byteLength / 4,
-        firstRms: rms(0), last20msRms: rms(48000 - 960), lateRms }, null, 2),
+      body: JSON.stringify(evidence, null, 2),
       contentType: "application/json",
     });
     expect(rms(0)).toBeGreaterThan(0.05);
