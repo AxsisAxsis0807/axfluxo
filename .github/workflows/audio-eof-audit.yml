@@ -20,6 +20,8 @@ on:
       - 'server/tests/browser/cloud-local-recovery.spec.ts'
       - 'server/tests/browser/cloud-local-recovery-fixture.ts'
       - 'server/tests/browser/local-audio-eof.spec.ts'
+      - 'server/tests/browser/all-versions-opus-tail.spec.ts'
+      - 'server/tests/browser/track-boundaries.spec.ts'
       - 'server/tests/browser/local-canvas-resilience.spec.ts'
       - 'server/tests/browser/developer-entry.spec.ts'
       - 'tests/video/local-timed-audio-eof.test.ts'
@@ -52,6 +54,21 @@ jobs:
           fi
       - run: npx playwright install --with-deps chrome webkit
       - run: npm run test:video:browser -- local-audio-eof local-timed-encode local-encode developer-entry recovery track-boundaries trim-handles cloud-local-recovery
+      - name: Audit default and fallback codecs and retain audio tail evidence
+        run: npm run test:video:browser -- all-versions-opus-tail --retries=0 --output=test-results/opus-tail
+      - name: Repeat the direct boundary workflow on Chromium and WebKit
+        if: ${{ !cancelled() && github.event.pull_request.number == 60 }}
+        run: >-
+          npm run test:video:browser -- track-boundaries --grep "three direct boundaries"
+          --repeat-each=20 --retries=0 --output=test-results/direct-boundary-repeat
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: opus-tail-and-direct-boundary-results
+          path: |
+            test-results/opus-tail/
+            test-results/direct-boundary-repeat/
+          if-no-files-found: ignore
       - name: Full four-piece MP3 export and injected capture failures
         run: npm run test:video:browser -- local-canvas-resilience --retries=0
       - name: Repeat WebKit canvas capture recovery 10 times
