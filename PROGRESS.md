@@ -417,3 +417,54 @@
   - 実機iPhone Safariでの20回反復、波形解析と同時操作の実機確認は未実施。
   - CI step 12の失敗内容、全体E2E、Supabase、MediaRecorderは今回の範囲外／未確認。公開・mainマージは第3部完了まで行わない。
 - 判定: 第1部は **PASS（ローカルChromium 20/20、CI Chromium/WebKit 各20/20）**。実機WebKitは未確認。全体はNo-Goのまま。
+
+## 2026-12-13 — 残存修正 2/3：音声終端・品質・性能・予約復元（Buffy / Freebuff）
+
+- 対象範囲: 第2部のみ。PR #60（`fix/av-followup-20261213`、base main `f40314c`）を継続使用。開始時 HEAD は `1685ff2`、PR は open・Draft・mergeable true。mainへのマージ・公開は行わない。
+- 開始時 CI: `1685ff2` の CI [49116413538](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49116413538) 成功、音声監査 [49116413385](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49116413385) 成功。Pages [49116413422](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49116413422) は step 5「Verify Supabase before publishing」で失敗（第3部の範囲）。
+
+### 1. AV-15 音声終端（VP9/Opus）
+
+- 候補 `ca71a1e8f242e56ae754124dc98c3f66132683de` は既に `597a852` として HEAD に取り込み済み。`git diff ca71a1e HEAD -- server/tests/browser/all-versions-opus-tail.spec.ts` は差分なし。追加の取り込みは不要だった。
+- 証拠を list レポーターのログにも残すため、添付と同じ値（codec、streams、復号サンプル数、3つのRMS）を `console.log` で1行出力する処理を試験へ追加した。検査内容・許容値・skip条件は変更していない。
+- ローカル Chromium 156.0.8078.4（Chrome for Testing、H.264/AAC 同梱なし）で2件とも成功。**既定選択も強制VP9/Opusも実出力は vp9/opus**。映像 1.000000秒・60フレーム、音声 1.000000秒、復号 48,000 サンプル（48kHz）、0.988〜0.997秒の RMS は 0.61204（閾値 0.05）、先頭 RMS 0.60919、末尾20ms RMS 0.60905。13msの音声不足は再現しなかった。
+- 既存の AAC 終端・時間精度検査は維持。CI（ブランド版 Chrome と WebKit）でも同じ2件が実行され、監査 [49116413385](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49116413385) の step 7 が成功している。WebKit 側の実値をローカルで取得できない理由は第1部と同じ（システムライブラリ不足、root権限なし）。
+
+### 2. 映像・音声品質
+
+- ローカル Chromium でバッチB（形式・レイアウト）27/27 成功、4.9分。対象: `all-versions-local-layout`（表紙・中央タイトル帯・バージョンタイマー、1080×1920 縦型と 1920×1080 個別横型、V4 の104本スペクトラム `bars` 長 104、フェードアウト2秒、実1080p60 MP4の全PCM復号）、`all-versions-resilience`（表紙の遅延読み込み、390px画面、背景ぼかし・表紙切替後の残留なし・読み込み中断）、`provisional-artwork`（表紙の平坦化と背景画素）、`local-timed-encode`（元時計どおりのMP4、切り取り音声、一意なフレーム時刻）、`local-encode`（曲間0秒と1秒、HTTP 206/200の比較、尺不一致の拒否）、`local-audio-eof`（112.128秒のMP3と短MP4、サンプル連続性）、`local-canvas-resilience`（4曲連結と1.5秒ギャップ3か所、21%/85%の描画復旧）、`timeline-queue`（再生・スクロール・トリミング、3件自動実行、キャンセル時のメディア解放）、`fnf-showcase`、`all-versions`。
+- 全出力で 60fps・48kHzステレオ・VP9/Opus を ffprobe/FFmpeg で確認し、映像・音声の尺とフレーム数（1800/3600/10800/18000）を照合した。フレームの欠落・重複は `local-timed-encode` の一意な時刻検査と、単体の「muxed frame grid」検査で扱う。
+- プレビューと完成品の一致は、プレビュー用に構築したレイアウト（表紙・タイトル・タイマー・スペクトラム）と書き出しジョブが同じ `buildLocalJobs` の出力を使うことを既存試験で確認した範囲。画素単位の全フレーム比較は未実施。
+- 参照動画との比較は、参照MP4原本が無いため引き続き未実施（第1部の記録どおり）。
+
+### 3. 性能・メモリ
+
+- `scripts/benchmark-all-versions.mjs` に `AX_BENCHMARK_SECONDS`（1〜300秒）と `AX_BENCHMARK_VERSIONS`（1〜24）を追加。既定値は従来どおり30秒・3バージョン。尺・フレーム数の既存検査は同じ値から計算する。
+- 1920×1080・60fps・48kHzステレオ、合成WAV、表紙は64px。すべて出力の尺・フレーム数・音声終端RMSを ffprobe/FFmpeg で検証済み。
+
+| 条件 | 合計時間 | 1件あたり | ピークJSヒープ | ブラウザープロセスRSS合計 |
+| --- | --- | --- | --- | --- |
+| 60秒・3バージョン・2連続予約 | 80.6秒 | 40.4秒 / 40.2秒 | 52.1 MiB | 3070.1 MiB |
+| 60秒・12バージョン・1件 | 41.0秒 | 41.0秒 | 50.5 MiB | 3122.7 MiB |
+| 180秒・3バージョン・1件 | 121.7秒 | 121.7秒 | 73.4 MiB | 3205.4 MiB |
+| 300秒・3バージョン・1件 | 207.5秒 | 207.5秒 | 88.1 MiB | 3186.6 MiB |
+
+- 12バージョンでも1件の処理時間は3バージョンとほぼ同じ（41.0秒）。表紙・タイトル画像のキャッシュがバージョン数に比例して増えないことと整合する。ただしキャッシュヒット回数はこの測定では採取していない。
+- 60秒・180秒・300秒の出力はすべて映像・音声とも指定尺、3600/10800/18000フレーム、音声終端RMS 0.5455、FFmpeg全体復号成功。
+- ピークRSS合計が約3.1〜3.2 GiBと大きいのは、ソフトウェア描画のヘッドレスChromeでGPU・描画・複数レンダラーを含む全プロセスの合計を取っているため。第1部で記録した784.7 MiB（30秒・別測定条件）とは条件が違うので単純比較しない。**修正前後の比較は、製品コードを変更していないため実施していない。**
+- キャンセル後の解放は `timeline-queue`「running cancellation releases media before next job」で確認済み。100件のプレビュー中断時のフォント読み込み共有と後片付け、表紙画像スワップの解放は `all-versions-local-layout` の既存2件で成功。
+
+### 4. 予約・保存復元
+
+- バッチC（復元・キュー・録画・端末取り込み・トリミング）33/33 成功、5.0分。対象: `recovery`（IndexedDB オープン停止時の安全な再試行、MP3とiOS選択、ネイティブデコーダーの解放、音声のみ再生、FNF編集、永続キューの再開と保存確認前の保持、新セッションがアーカイブを読まないこと、リース更新中のリロード、モバイル並び替え、保存コミット前は成功を報告しないこと、1予約で全曲・短尺・各バージョンを保持、Arimo停止時）、`cloud-local-recovery`（リロード後の再構築と再アクセス）、`recorder-resilience`（MediaRecorderの遷移順と後片付け）、`developer-entry`、`trim-handles`。Q-01〜Q-03 の既存修正はそのまま維持し、コード変更なし。
+
+### 単体・型検査
+
+- `npm run typecheck` 成功。単体は63/64ファイル成功、`tests/video/local-output.test.ts` の2件だけ失敗。原因は新しいFFmpeg（N-129944）が作るAACで、パケット終端が 1.002667秒（映像 1.000000秒）になり既存の1ms許容を外れるため。同じ HEAD のCI（UbuntuのFFmpeg）ではこのファイルを含む単体が成功している。**許容値や検査は変更していない。**
+- ローカルChromiumの結果は、Chrome for Testing が H.264/AAC を持たないため、既定コーデック経路も実際には VP9/Opus になる。AAC固有の確認はCIの結果を根拠とする。
+
+### 未確認・残存
+
+- WebKit の実機・ローカル実行、実機iPhone Safari、IndexedDBの実障害・容量不足・複数タブ同時操作、実クラウドのRange/CORS/署名URL、参照動画との画素比較、全フレームのプレビュー一致比較は未実施（モックと障害注入の範囲）。
+- すべてソフトウェア描画のヘッドレス環境の測定。実機の処理時間・メモリ・発熱は未確認。
+- 判定: 第2部は **PASS（ローカルChromiumのブラウザー試験62件成功、うち音声終端2件、品質27件、復元33件。CIの音声監査とCIは成功）**。実機とWebKitの実値は未確認のため全体はNo-Goのまま、mainへのマージは行わない。
