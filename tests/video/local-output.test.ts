@@ -140,3 +140,55 @@ it("rejects a recorder timeline with an interior stall and matching track ends",
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+it("rejects a recorder Opus track whose packet timestamps hide missing samples", async () => {
+  const {
+    ALL_FORMATS, BlobSource, BufferTarget, EncodedAudioPacketSource, EncodedPacketSink,
+    EncodedVideoPacketSource, Input, Mp4OutputFormat, Output,
+  } = await import("mediabunny");
+  const dir = await mkdtemp(join(tmpdir(), "recorder-opus-packets-"));
+  try {
+    const path = join(dir, "source.mp4");
+    execFileSync("ffmpeg", [
+      "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=32x32:rate=30:duration=1",
+      "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1",
+      "-c:v", "libx264", "-threads", "1", "-c:a", "libopus", "-y", path,
+    ]);
+    const timing = { duration: 1, legacyRecorder: true };
+    const signal = new AbortController().signal;
+    const original = new Blob([await readFile(path)], { type: "video/mp4" });
+    await expect(validateLocalOutput(original, signal, timing)).resolves.toBeUndefined();
+
+    const input = new Input({ source: new BlobSource(original), formats: ALL_FORMATS });
+    try {
+      const video = (await input.getPrimaryVideoTrack())!;
+      const audio = (await input.getPrimaryAudioTrack())!;
+      const target = new BufferTarget();
+      const output = new Output({ format: new Mp4OutputFormat(), target });
+      const picture = new EncodedVideoPacketSource("avc");
+      const sound = new EncodedAudioPacketSource("opus");
+      output.addVideoTrack(picture);
+      output.addAudioTrack(sound);
+      await output.start();
+      const videoConfig = (await video.getDecoderConfig())!;
+      for await (const packet of new EncodedPacketSink(video).packets())
+        await picture.add(packet, { decoderConfig: videoConfig });
+      const audioConfig = (await audio.getDecoderConfig())!;
+      let index = 0;
+      // Keep just 40 twenty-millisecond packets, but declare a full second.
+      for await (const packet of new EncodedPacketSink(audio).packets()) {
+        await sound.add(packet.clone({ timestamp: index * 0.025, duration: 0.025 }), {
+          decoderConfig: audioConfig,
+        });
+        if (++index === 40) break;
+      }
+      await output.finalize();
+      const broken = new Blob([target.buffer!], { type: "video/mp4" });
+      await expect(validateLocalOutput(broken, signal, timing)).rejects.toThrow("Opus音声サンプル");
+    } finally {
+      input.dispose();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

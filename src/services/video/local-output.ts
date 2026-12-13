@@ -1,4 +1,5 @@
 import type { EncodedPacket } from "mediabunny";
+import { opusPacketSamples } from "./local-timed-opus";
 
 /** Validate actual encoded packets before exposing or persisting a completed file.
  * A MIME support claim or nonempty Blob alone does not prove a playable video. */
@@ -63,9 +64,11 @@ export async function validateLocalOutput(
         await validateRecorderFrames(videoPackets, signal);
 
       let expectedEnd: number | undefined;
+      const checkOpusSamples = timing.legacyRecorder && await audio.getCodec() === "opus";
+      let encodedOpusSamples = 0;
       const packets = new EncodedPacketSink(audio);
       for await (const packet of packets.packets(undefined, undefined, {
-        metadataOnly: true,
+        metadataOnly: !checkOpusSamples,
       })) {
         signal.throwIfAborted();
         // Native AAC/Opus may include leading priming before presentation time zero.
@@ -85,7 +88,12 @@ export async function validateLocalOutput(
             `音声時刻の不連続を検出しました。書き出しは保存されませんでした（時刻 ${packet.timestamp.toFixed(6)}秒、予想 ${(expectedEnd ?? 0).toFixed(6)}秒、パケット長 ${packet.duration.toFixed(6)}秒）。`,
           );
         expectedEnd = packet.timestamp + packet.duration;
+        if (checkOpusSamples) encodedOpusSamples += opusPacketSamples(packet.data);
       }
+      // Recorder timestamps can claim more audio than the packets can decode.
+      // Priming and padding are included in this count, which is an upper bound.
+      if (checkOpusSamples && encodedOpusSamples / 48000 < timing.duration - tolerance)
+        throw Error("完成動画のOpus音声サンプルが指定区間より不足しています。");
       if (
         expectedEnd === undefined ||
         Math.abs(expectedEnd - timing.duration) > tolerance

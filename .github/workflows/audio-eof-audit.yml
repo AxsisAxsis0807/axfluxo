@@ -12,6 +12,8 @@ on:
       - 'src/services/video/local-project.ts'
       - 'src/services/video/local-encode.ts'
       - 'src/services/video/local-recorder.ts'
+      - 'src/services/video/local-output.ts'
+      - 'tests/video/local-output.test.ts'
       - 'server/tests/browser/recorder-resilience.spec.ts'
       - 'src/services/video/export-queue.ts'
       - 'src/services/video/local-export-runtime.ts'
@@ -48,7 +50,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck && npm run lint
-      - run: npx vitest run tests/video/local-timed-audio-eof.test.ts tests/video/recovery-startup-lease.test.ts tests/video/recovery-store.test.ts tests/video/cloud-local-job.test.ts tests/video/timeline/export-queue.test.ts
+      - run: npx vitest run tests/video/local-output.test.ts tests/video/local-timed-audio-eof.test.ts tests/video/recovery-startup-lease.test.ts tests/video/recovery-store.test.ts tests/video/cloud-local-job.test.ts tests/video/timeline/export-queue.test.ts
       - run: |
           if ! command -v ffprobe >/dev/null; then
             sudo apt-get update
@@ -57,7 +59,11 @@ jobs:
       - run: npx playwright install --with-deps chrome webkit
       - run: npm run test:video:browser -- local-audio-eof local-timed-encode local-encode developer-entry recovery track-boundaries trim-handles cloud-local-recovery recorder-resilience
       - name: Audit default and fallback codecs and retain audio tail evidence
-        run: npm run test:video:browser -- all-versions-opus-tail --retries=0 --output=test-results/opus-tail
+        run: >-
+          npm run test:video:browser -- all-versions-opus-tail --retries=0
+          --reporter=list,json --output=test-results/opus-tail
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/opus-tail.json
       - name: Repeat the direct boundary workflow on Chromium and WebKit
         if: ${{ !cancelled() && github.event.pull_request.number == 60 }}
         run: >-
@@ -68,6 +74,7 @@ jobs:
         with:
           name: opus-tail-and-direct-boundary-results
           path: |
+            test-results/opus-tail.json
             test-results/opus-tail/
             test-results/direct-boundary-repeat/
           if-no-files-found: ignore
