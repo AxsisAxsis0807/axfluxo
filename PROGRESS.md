@@ -293,6 +293,15 @@
 - 確定版の `npm test` は63ファイル512件成功。型検査、Lint、静的ビルド、`git diff --check` と Chromium の最終対象試験6件も成功。最初の全試験では予約時に暫定キャンバスを生成する変更で既存の画像準備テストが1件失敗した。生成を初回描画に遅延し、既存テストは変更せず再実行して成功した。
 - 実機iPhone、Playwright WebKit 27.2、端末での低メモリ長尺、Supabase実接続、WebKitの全MediaRecorderフォールバックは未検証。短尺MediaRecorderの断続的な尺不一致もあり、全体の公開判定はNo-Go。
 
+## 2026-12-13 — Codex利用不可時のChatGPT修正・Actions検証（Q-01/Q-02）
+
+- 基準: `37d883e2b3897939339d01f196e32235a47ac1bd`（Draft PR #60）。Codex利用不可時はChatGPTが修正し、既存Actionsで検証する。mainへのマージ・公開は行わない。
+- Q-01: 中断処理中のresume要求を実行単位に保持し、cleanup完了後に同じジョブを再予約する。後続のpause・明示キャンセルを優先し、同時実行を発生させない。
+- Q-02: 進捗更新を現在の実行単位・有効な状態・未終了・未中断に限定し、完了/失敗/再試行後の古い通知を無視する。
+- 独立検証: Node 22.16.0 --experimental-transform-types、基準blob `1d6f77f8687121e63dfe54d7d077fede7eae0d12` と修正blob `3506ea2139e114493161bd6b3da0fec90ed9f2ad` で同一の模擬runner試験を実行し8/10→10/10。追加3件（再pause、明示取消、旧失敗通知）も3/3成功。実ブラウザー・IndexedDBの実障害試験ではない。
+- Vitest回帰5件を追加。CIと全体の型検査は未確認。前回CIのlocal-encode.spec.ts 2件の再生許可ボタン待機失敗、短尺MediaRecorderの断続的な尺不一致、Supabase DNS、実機iPhone、最終独立監査は未解決/未確認。
+- 判定: 限定試験PASS、全体No-Go。保存形式・映像音声品質・FNF固有コードは変更していない。
+
 ## 記録ルール
 
 - Codex が不具合特定・原因調査・修正・テストを担当する。第1修正と第2修正の完了時に本ファイルへ追記する。
