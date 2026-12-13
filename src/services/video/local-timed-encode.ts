@@ -484,7 +484,7 @@ export async function encodeTimedLocal(
       elapsedMs: Math.round(performance.now() - started),
       visibility: document.visibilityState,
     };
-    console.error("[AxFluxo] timed export failed", details, error);
+    console.error("[AxFluxo] timed export failed", JSON.stringify(details), error);
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(`${reason} [${stage}; piece ${pieceIndex + 1}/${pieces.length}; frame ${frame}; ${fps}fps; ${bytes} bytes; ${pixelReadback ? "pixels" : "canvas"}]`, { cause: error });
   } finally {
