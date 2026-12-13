@@ -334,9 +334,13 @@ async function recordLocal(
   recorder.onstop = () => {
     if (!stopping) recordError ??= Error("録画が途中で停止しました。");
   };
-  const transition = async (operation: Parameters<typeof transitionRecorder>[1], transitionSignal = signal) => {
+  const transition = async (
+    operation: Parameters<typeof transitionRecorder>[1],
+    transitionSignal = signal,
+    primeStartFrame?: () => void,
+  ) => {
     if (recordError) throw recordError;
-    await transitionRecorder(recorder, operation, transitionSignal);
+    await transitionRecorder(recorder, operation, transitionSignal, primeStartFrame);
     if (recordError) throw recordError;
   };
   let elapsed = 0;
@@ -408,7 +412,9 @@ async function recordLocal(
         }
       } else {
         if (recorder.state === "inactive") {
-          await transition("start");
+          // Request a fresh canvas frame after start(), not only before it.
+          // Keep media paused until the recorder acknowledges the transition.
+          await transition("start", signal, () => drawFrame(elapsed));
           await transition("pause");
         }
         await playForEncode(media, signal, status);

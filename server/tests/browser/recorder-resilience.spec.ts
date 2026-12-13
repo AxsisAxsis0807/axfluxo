@@ -15,10 +15,35 @@ test.beforeAll(async () => {
           await audio.resume();
           const events = [], tracks = [];
           const Native = MediaRecorder;
+          const nativeFillRect = CanvasRenderingContext2D.prototype.fillRect;
+          let startingRecorder, heldStart, postStartFrame = false;
+          if (mode === "first-frame") {
+            CanvasRenderingContext2D.prototype.fillRect = function(...args) {
+              const result = nativeFillRect.apply(this, args);
+              if (startingRecorder?.state === "recording") {
+                postStartFrame = true;
+                if (heldStart) {
+                  const recorder = heldStart;
+                  heldStart = undefined;
+                  recorder.dispatchEvent(new Event("start"));
+                }
+              }
+              return result;
+            };
+          }
           window.MediaRecorder = class extends Native {
+            start(...args) {
+              if (mode === "first-frame") startingRecorder = this;
+              super.start(...args);
+            }
             constructor(stream, options) {
               super(stream, options);
               tracks.push(...stream.getTracks());
+              if (mode === "first-frame") this.addEventListener("start", event => {
+                if (!event.isTrusted || postStartFrame) return;
+                event.stopImmediatePropagation();
+                heldStart = this;
+              }, true);
               if (mode === "start") this.addEventListener("start", event => {
                 if (!event.isTrusted) return;
                 event.stopImmediatePropagation();
@@ -71,6 +96,7 @@ test.beforeAll(async () => {
           } finally {
             document.createElement = createElement;
             window.MediaRecorder = Native;
+            CanvasRenderingContext2D.prototype.fillRect = nativeFillRect;
             URL.revokeObjectURL(url);
             await audio.close();
           }
@@ -83,7 +109,7 @@ test.beforeAll(async () => {
   })).outputFiles[0].text;
 });
 
-for (const mode of ["loadeddata", "start", "stop"] as const) {
+for (const mode of ["loadeddata", "start", "stop", "first-frame"] as const) {
   test(`MediaRecorder preserves transition order and cleanup when ${mode} is delayed or missing`, async ({ page }) => {
     await page.route("https://recorder-resilience.test/", route => route.fulfill({
       body: "<button>Run</button>", contentType: "text/html",

@@ -67,3 +67,68 @@ it("rejects resume from inactive without calling the native encoder", () => {
   ).toThrow("録画の状態");
   expect(resume).not.toHaveBeenCalled();
 });
+
+it("supplies post-start frames until the encoder acknowledges start", async () => {
+  vi.useFakeTimers();
+  const recorder = Object.assign(new EventTarget(), {
+    state: "inactive" as RecordingState,
+    start: vi.fn(() => { recorder.state = "recording"; }),
+  });
+  const controller = new AbortController();
+  let frames = 0;
+  const prime = vi.fn(() => {
+    if (++frames === 2) recorder.dispatchEvent(new Event("start"));
+  });
+  const pending = transitionRecorder(
+    recorder as unknown as MediaRecorder, "start", controller.signal, prime,
+  );
+  expect(recorder.start).toHaveBeenCalledTimes(1);
+  expect(prime).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(50);
+  await pending;
+  await vi.advanceTimersByTimeAsync(200);
+  expect(prime).toHaveBeenCalledTimes(2);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("releases priming after cancellation, timeout or drawing failure", async () => {
+  vi.useFakeTimers();
+  for (const reason of ["cancel", "timeout", "draw"] as const) {
+    const recorder = Object.assign(new EventTarget(), {
+      state: "inactive" as RecordingState,
+      start: vi.fn(() => { recorder.state = "recording"; }),
+    });
+    const controller = new AbortController();
+    const prime = vi.fn(() => {
+      if (reason === "draw") throw Error("draw failure");
+    });
+    const pending = transitionRecorder(
+      recorder as unknown as MediaRecorder, "start", controller.signal, prime,
+    );
+    const rejected = expect(pending).rejects.toThrow(
+      reason === "timeout" ? "タイムアウト" : reason === "draw" ? "draw failure" : "cancel",
+    );
+    if (reason === "cancel") controller.abort(Error("cancel"));
+    if (reason === "timeout") await vi.advanceTimersByTimeAsync(30_000);
+    await rejected;
+    const count = prime.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(200);
+    expect(prime).toHaveBeenCalledTimes(count);
+    expect(vi.getTimerCount()).toBe(0);
+  }
+});
+
+it("does not prime after a synchronous start acknowledgement", async () => {
+  const recorder = Object.assign(new EventTarget(), {
+    state: "inactive" as RecordingState,
+    start: vi.fn(() => {
+      recorder.state = "recording";
+      recorder.dispatchEvent(new Event("start"));
+    }),
+  });
+  const prime = vi.fn();
+  await transitionRecorder(
+    recorder as unknown as MediaRecorder, "start", new AbortController().signal, prime,
+  );
+  expect(prime).not.toHaveBeenCalled();
+});

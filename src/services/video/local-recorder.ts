@@ -10,6 +10,7 @@ export function transitionRecorder(
   recorder: MediaRecorder,
   operation: keyof typeof transitions,
   signal: AbortSignal,
+  primeStartFrame?: () => void,
 ) {
   signal.throwIfAborted();
   const { from, to, label } = transitions[operation];
@@ -20,8 +21,13 @@ export function transitionRecorder(
   )
     throw Error(`録画の状態が変わったため、${label}できませんでした。`);
   return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let priming: ReturnType<typeof setInterval> | undefined;
     const finish = (error?: unknown) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
+      clearInterval(priming);
       recorder.removeEventListener(operation, acknowledged);
       recorder.removeEventListener("error", failed);
       recorder.removeEventListener("stop", stopped);
@@ -46,8 +52,20 @@ export function transitionRecorder(
     if (operation !== "stop") recorder.addEventListener("stop", stopped);
     signal.addEventListener("abort", cancelled, { once: true });
     try {
-      if (operation === "start") recorder.start(1000);
-      else recorder[operation]();
+      if (operation === "start") {
+        recorder.start(1000);
+        // Some encoders need a post-start canvas frame before acknowledging
+        // start. Keep the source clock paused and stop priming on settlement.
+        if (primeStartFrame && !settled) {
+          const prime = () => {
+            if (settled) return;
+            if (signal.aborted) { cancelled(); return; }
+            try { primeStartFrame(); } catch (error) { finish(error); }
+          };
+          priming = setInterval(prime, 50);
+          prime();
+        }
+      } else recorder[operation]();
     } catch (error) {
       finish(error);
     }
