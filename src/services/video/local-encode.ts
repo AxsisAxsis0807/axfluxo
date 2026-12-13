@@ -334,9 +334,9 @@ async function recordLocal(
   recorder.onstop = () => {
     if (!stopping) recordError ??= Error("録画が途中で停止しました。");
   };
-  const transition = async (operation: Parameters<typeof transitionRecorder>[1]) => {
+  const transition = async (operation: Parameters<typeof transitionRecorder>[1], transitionSignal = signal) => {
     if (recordError) throw recordError;
-    await transitionRecorder(recorder, operation, signal);
+    await transitionRecorder(recorder, operation, transitionSignal);
     if (recordError) throw recordError;
   };
   let elapsed = 0;
@@ -379,18 +379,41 @@ async function recordLocal(
         media.src = url;
         media.load();
       }, mediaError, mediaError);
-      if (piece.start > 0) {
-        await waitForMediaState(media, () =>
-          !media.seeking && Math.abs(media.currentTime - piece.start) <= 1 / 120,
-          signal, () => { media.currentTime = piece.start; }, mediaError, mediaError);
+      const seekToStart = () => waitForMediaState(media, () =>
+        !media.seeking && Math.abs(media.currentTime - piece.start) <= 1 / 120,
+        signal, () => { media.currentTime = piece.start; }, mediaError, mediaError);
+      const firstTimedPiece = recorder.state === "inactive" && job.timestamped;
+      if (firstTimedPiece) {
+        // Resolve any Safari playback gesture before recording can collect data.
+        await playForEncode(media, signal, status);
+        media.pause();
       }
+      if (media.currentTime !== piece.start) await seekToStart();
       drawFrame(elapsed);
-      if (recorder.state === "inactive") {
-        await transition("start");
-        await transition("pause");
+      if (firstTimedPiece) {
+        // Start the recorder and source together. A start/pause warm-up
+        // records a static lead-in while waiting for the native start event.
+        const start = new AbortController();
+        const cancelStart = () => start.abort(signal.reason);
+        signal.addEventListener("abort", cancelStart, { once: true });
+        if (signal.aborted) cancelStart();
+        try {
+          await Promise.all([
+            transition("start", start.signal),
+            playForEncode(media, start.signal, status),
+          ]);
+        } finally {
+          signal.removeEventListener("abort", cancelStart);
+          start.abort();
+        }
+      } else {
+        if (recorder.state === "inactive") {
+          await transition("start");
+          await transition("pause");
+        }
+        await playForEncode(media, signal, status);
+        await transition("resume");
       }
-      await playForEncode(media, signal, status);
-      await transition("resume");
       drawFrame(elapsed);
       let last = media.currentTime,
         stalled = performance.now();
