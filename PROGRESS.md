@@ -171,6 +171,16 @@
 - [ ] 実機 iPhone Safari の書き出し・保存は未検証。
 - [ ] Supabase は正しい project URL と publishable key を repository variables（`NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`）に設定する必要がある。現在の既定値は DNS が存在しない。認証検証は fail-closed のまま。
 
+## 2026-12-13 — ChatGPTによる追加修正（第4回候補・限定範囲）
+
+- 基準: `b210afc822e579297ddc2e1a3826966bfcda8a30`。Freebuff側の未Push変更は取得できないため、元ブランチを変更せず `fix/av-followup-20261213` に分離した。
+- AV-03追加回帰: 明示的な入力後でも、同じ位置が過去のechoesに含まれると補正が優先された。入力意図がない場合に限りecho判定を適用する。範囲外のクランプは変更していない。修正 `d10530d`、回帰試験 `d5647de`。
+- AV-07追加改善: 旧キャッシュは同じproject IDの異なる編集内容を保持し続け、別scopeへ切替後にも古い非同期処理から再登録され得た。ownerと正規化済みproject全体をキーとする単一の準備Promiseに変更。古いPromiseは呼出元だけが保持し、失敗時は現在のエントリと同一の場合のみ削除する。referenceでは準備済みCanvasと別に元coverを共有キャッシュへ保持しない。修正 `dd1f6aa`, `c5fb1f8`, `bfd914a`、回帰試験 `8a16cc4`。バージョン数に比例するoverlayと、既存予約が必要とする画像の保持は残る。
+- 独立検証: GitHubのblob SHAと一致する転記済みソースをNode 22.16.0で実行。修正前後のtrim 3件（旧版の誤補正の再現、修正版の明示入力優先、入力なしの旧位置補正維持）すべて期待通り。キャッシュ4件（同一キー共有、旧完了、旧失敗、現在の失敗と再試行）成功。両対象の単体TypeScript strict型検査成功。プロジェクト全体のVitest・型検査・Lint・ビルド・ブラウザ試験は未実行。追加VitestはCIで実行する。
+- 未解決: AV-09 AAC終端13ms不足、Supabase ENOTFOUND、WebKit実メディア試験、20回反復、ピークメモリ実測、画質比較、iPhone実機、Freebuff未Push分との照合、独立10周再監査。今回の変更のみで公開・完成・教材登録を承認しない。
+- FNF固有コード・既存保存形式・出力品質設定は変更していない。共通trimの非干渉は全回帰試験で確認が必要。
+- 判定: **限定試験PASS / 全体No-Go**。Draft PR経由で検証する。mainへのマージ・公開は行わない。
+
 ## 記録ルール
 
 - Codex が不具合特定・原因調査・修正・テストを担当する。第1修正と第2修正の完了時に本ファイルへ追記する。
