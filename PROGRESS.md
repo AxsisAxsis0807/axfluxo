@@ -469,3 +469,11 @@
 - すべてソフトウェア描画のヘッドレス環境の測定。実機の処理時間・メモリ・発熱は未確認。
 - Push 後の CI: `4d9be07` の CI [49176956705](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49176956705) 成功、音声監査 [49176956695](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49176956695) 成功（対象ジョブとFNF比較のChromium・WebKit両方）。Pages [49176956700](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49176956700) は第3部の `Verify Supabase before publishing` で失敗。
 - 判定: 第2部は **PASS（ローカルChromiumのブラウザー試験62件成功、うち音声終端2件、品質27件、復元33件。CIの音声監査とCIは成功）**。実機とWebKitの実値は未確認のため全体はNo-Goのまま、mainへのマージは行わない。
+
+## 残存修正の再開 — CI結果と失敗証拠の保持
+
+- PR #60 の最新基準 `17234b1` は通常CI成功。型検査・Lint・静的／サーバービルド、単体524/524、両ブラウザー計162成功・8スキップ、通常パスと `/axfluxo/` のE2E各124/124。[通常CI](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49180555829)
+- 同HEADの専用監査は成功。単体50/50、AV-15 4/4、境界操作はChromiumとWebKit各20/20、広範囲は87成功・5スキップ、4音源4/4、WebKit Canvas復旧とリース更新後の復元は各10/10。FNFのChromium・WebKit比較ジョブも成功。[専用監査](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49180555825)
+- 旧HEAD `6c83efc` の専用監査で一度失敗したのは、Chromiumの `all: touch edits endpoints, snaps, preserves order and retains trim during editing` の最初の縮小タップ（53.3 px/秒を期待、実際80.0 px/秒）。最新の専用監査と通常CIでは成功。後続ステップが同じPlaywright出力先を初期化し、旧runのトレースが消えたため原因は未確定。専用監査の各ステップに個別出力先を割り当て、失敗時に全ステップの証拠を回収する。製品の縮小処理や試験の合格条件は触れていない。[旧run失敗ログ](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49100188252/job/151036368263)
+- 他のローカル試験終了後にも短尺MediaRecorderを再測定。0.5秒素材の音声0.440063秒、1.5秒素材の音声1.409146秒。計12件で完成ファイルを拒否し、うち3件では尺検査に続くOpusサンプル照合で欠損を検出。精度の安定化は未解決。
+- Pagesは引き続きSupabaseの `ENOTFOUND`。実クラウドのRange、実参照動画の比較、iPhone実機はいずれも未検証。**全体NO-GO、Draft維持。** [Pages検査](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49180555928)

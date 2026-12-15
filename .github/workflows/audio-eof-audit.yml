@@ -80,21 +80,21 @@ jobs:
             test-results/direct-boundary-repeat/
           if-no-files-found: ignore
       - if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
-        run: npm run test:video:browser -- local-audio-eof local-timed-encode local-encode developer-entry recovery track-boundaries trim-handles cloud-local-recovery recorder-resilience
+        run: npm run test:video:browser -- local-audio-eof local-timed-encode local-encode developer-entry recovery track-boundaries trim-handles cloud-local-recovery recorder-resilience --output=test-results/audio-audit/targeted
       - name: Full four-piece MP3 export and injected capture failures
         if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
-        run: npm run test:video:browser -- local-canvas-resilience --retries=0
+        run: npm run test:video:browser -- local-canvas-resilience --retries=0 --output=test-results/audio-audit/canvas
       - name: Repeat WebKit canvas capture recovery 10 times
         if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
-        run: npm run test:video:browser -- local-canvas-resilience --project=webkit --grep 'canvas capture recovery' --repeat-each=10 --retries=0
+        run: npm run test:video:browser -- local-canvas-resilience --project=webkit --grep 'canvas capture recovery' --repeat-each=10 --retries=0 --output=test-results/audio-audit/canvas-repeat
       - name: Repeat WebKit lease/reload regression 10 times
         if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
-        run: npm run test:video:browser -- recovery --project=webkit --grep "reload during lease renewal keeps archived work restorable" --repeat-each=10 --retries=0
+        run: npm run test:video:browser -- recovery --project=webkit --grep "reload during lease renewal keeps archived work restorable" --repeat-each=10 --retries=0 --output=test-results/audio-audit/lease-repeat
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: audio-eof-test-results
-          path: test-results/video-browser/
+          path: test-results/audio-audit/
           if-no-files-found: ignore
   fnf-input-comparison:
     runs-on: ubuntu-latest
