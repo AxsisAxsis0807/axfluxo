@@ -114,25 +114,33 @@ function wait(ms: number, signal: AbortSignal) {
     signal.addEventListener("abort", aborted, { once: true });
   });
 }
-function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+/** Bound native playback acknowledgements, not the user's gesture wait. */
+export function awaitPlayback(
+  media: Pick<HTMLVideoElement, "play">,
+  signal: AbortSignal,
+): Promise<void> {
   return new Promise((resolve, reject) => {
-    const aborted = () => {
+    signal.throwIfAborted();
+    let settled = false;
+    const finish = (error?: unknown, failed = false) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       signal.removeEventListener("abort", aborted);
-      reject(signal.reason);
+      if (failed) reject(error);
+      else resolve();
     };
+    const aborted = () => finish(signal.reason, true);
+    const timer = setTimeout(() => {
+      finish(Error("再生開始がタイムアウトしました。再試行してください。"), true);
+    }, 30_000);
     signal.addEventListener("abort", aborted, { once: true });
-    operation.then(
-      (value) => {
-        signal.removeEventListener("abort", aborted);
-        if (signal.aborted) reject(signal.reason);
-        else resolve(value);
-      },
-      (error) => {
-        signal.removeEventListener("abort", aborted);
-        reject(error);
-      },
-    );
-    if (signal.aborted) aborted();
+    try {
+      // Keep the native call synchronous for Safari user activation.
+      media.play().then(() => finish(), (error) => finish(error, true));
+    } catch (error) {
+      finish(error, true);
+    }
   });
 }
 async function playForEncode(
@@ -142,7 +150,7 @@ async function playForEncode(
 ) {
   signal.throwIfAborted();
   try {
-    await abortable(media.play(), signal);
+    await awaitPlayback(media, signal);
     return;
   } catch (error) {
     if (!(error instanceof DOMException) || error.name !== "NotAllowedError")
@@ -165,7 +173,8 @@ async function playForEncode(
     };
     button.onclick = () => {
       // Invoke play synchronously in the Safari tap; never await a network call here.
-      void media.play().then(
+      button.disabled = true;
+      void awaitPlayback(media, signal).then(
         () => {
           cleanup();
           resolve();

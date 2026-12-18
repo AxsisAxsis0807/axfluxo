@@ -477,3 +477,10 @@
 - 旧HEAD `6c83efc` の専用監査で一度失敗したのは、Chromiumの `all: touch edits endpoints, snaps, preserves order and retains trim during editing` の最初の縮小タップ（53.3 px/秒を期待、実際80.0 px/秒）。最新の専用監査と通常CIでは成功。後続ステップが同じPlaywright出力先を初期化し、旧runのトレースが消えたため原因は未確定。専用監査の各ステップに個別出力先を割り当て、失敗時に全ステップの証拠を回収する。製品の縮小処理や試験の合格条件は触れていない。[旧run失敗ログ](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49100188252/job/151036368263)
 - 他のローカル試験終了後にも短尺MediaRecorderを再測定。0.5秒素材の音声0.440063秒、1.5秒素材の音声1.409146秒。計12件で完成ファイルを拒否し、うち3件では尺検査に続くOpusサンプル照合で欠損を検出。精度の安定化は未解決。
 - Pagesは引き続きSupabaseの `ENOTFOUND`。実クラウドのRange、実参照動画の比較、iPhone実機はいずれも未検証。**全体NO-GO、Draft維持。** [Pages検査](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/49180555928)
+
+
+## 2026-12-18 — P0 playback acknowledgement timeout
+
+- 基準: `b69c9c84d97f3e08a3634db6582bd24b4031183d`、local-encode.ts blob `4921b41b8262e8412062a6ae4c28315f809a8e24`。native play() が未解決の場合に停止し続ける経路を静的確認。
+- 初回とユーザー操作後の play() 応答に30秒期限を追加。ユーザーが操作するまでの待機は従来どおり。重複タップを抑制し、成功・失敗・中断時にタイマーとリスナーを解放。既存recordLocal finallyによる素材・録画解放を維持。
+- 回帰4件を追加。CI・実機未確認。品質許容値、WebCodecs、保存形式は変更なし。mainマージ・公開なし。
