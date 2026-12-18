@@ -33,7 +33,7 @@ export class ExportQueue {
   private entries: ExportEntry[] = [];
   private pendingAdmissions = new Set<string>();
   private listeners = new Set<() => void>();
-  private running: { id: string; control: AbortController } | undefined;
+  private running: { id: string; control: AbortController; resumeRequested: boolean } | undefined;
   private snapshot = { entries: this.entries, paused: false };
   constructor(
     private run: ExportRunner,
@@ -154,6 +154,7 @@ export class ExportQueue {
     this.publish();
   }
   pause(interrupt = false) {
+    if (this.running) this.running.resumeRequested = false;
     this.snapshot = { ...this.snapshot, paused: true };
     this.publish();
     if (interrupt)
@@ -162,6 +163,8 @@ export class ExportQueue {
       );
   }
   resume() {
+    // A foreground return can arrive before the aborted runner releases its slot.
+    if (this.running?.control.signal.aborted) this.running.resumeRequested = true;
     this.entries = this.entries.map((entry) =>
       entry.state === "failed" && entry.interrupted && entry.input
         ? {
@@ -193,7 +196,9 @@ export class ExportQueue {
     const entry = this.entries.find((j) => j.state === "queued");
     if (!entry?.input || this.isPendingAdmission(entry.id)) return;
     const control = new AbortController();
-    this.running = { id: entry.id, control };
+    const attempt = { id: entry.id, control, resumeRequested: false };
+    this.running = attempt;
+    let acceptingProgress = true;
     this.change(entry.id, {
       state: "preparing",
       message: "素材を準備しています…",
@@ -204,7 +209,8 @@ export class ExportQueue {
         control.signal,
         entry.rest,
         (progress, message) => {
-          if (!control.signal.aborted)
+          if (acceptingProgress && this.running === attempt && !control.signal.aborted &&
+              this.entries.some(j => j.id === entry.id && activeStates.has(j.state)))
             this.change(entry.id, {
               state: "rendering",
               progress: Math.max(0, Math.min(1, progress)),
@@ -212,6 +218,7 @@ export class ExportQueue {
             });
         },
       );
+      acceptingProgress = false;
       control.signal.throwIfAborted();
       this.change(entry.id, {
         state: "completed",
@@ -222,15 +229,23 @@ export class ExportQueue {
         input: undefined,
       });
     } catch (error) {
-      if (this.entries.find((j) => j.id === entry.id)?.state !== "cancelled")
-        this.change(entry.id, {
+      acceptingProgress = false;
+      if (this.entries.find((j) => j.id === entry.id)?.state !== "cancelled") {
+        if (control.signal.aborted && attempt.resumeRequested && !this.snapshot.paused) {
+          this.change(entry.id, {
+            state: "queued", interrupted: false, progress: 0, error: undefined,
+            message: "再試行待ち",
+          });
+        } else this.change(entry.id, {
           state: "failed",
           interrupted: control.signal.aborted,
           message: "失敗",
           error:
             error instanceof Error ? error.message : "書き出しに失敗しました。",
         });
+      }
     } finally {
+      acceptingProgress = false;
       this.running = undefined;
       void this.pump();
       this.publish();

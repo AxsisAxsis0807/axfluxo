@@ -647,6 +647,12 @@ export async function loadExportEntries(): Promise<ExportEntry[]> {
       });
       continue;
     }
+    // A cancelled job is terminal. Preserve its durable recipe as an asset root,
+    // but do not decode inputs or turn an old interrupted flag into a new job.
+    if (entry.state === "cancelled") {
+      entries.push({ ...entry, persistedRecipe: recipe, interrupted: false });
+      continue;
+    }
     if (entry.cloudRecovery) {
       try {
         const { restoreCloudLocalJob } = await import("./cloud-local-job");

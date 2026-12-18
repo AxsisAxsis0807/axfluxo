@@ -4,6 +4,18 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
+const seconds = Number(process.env.AX_BENCHMARK_SECONDS || 30);
+if (!Number.isInteger(seconds) || seconds < 1 || seconds > 300)
+  throw Error("AX_BENCHMARK_SECONDS must be a whole number from 1 to 300");
+const versionCount = Number(process.env.AX_BENCHMARK_VERSIONS || 3);
+if (!Number.isInteger(versionCount) || versionCount < 1 || versionCount > 24)
+  throw Error("AX_BENCHMARK_VERSIONS must be a whole number from 1 to 24");
+// Even Version boundaries across the source, so each job renders this many versions.
+const markers = Array.from({ length: versionCount - 1 },
+  (_, index) => ((index + 1) * seconds / versionCount).toFixed(2)).join(",");
+const names = Array.from({ length: versionCount },
+  (_, index) => "Version " + (index + 1)).join("\n");
+
 const bundle = await build({
   stdin: {
     resolveDir: resolve("."),
@@ -12,7 +24,7 @@ const bundle = await build({
       import { encodeLocal } from "./src/services/video/local-encode";
       import { ExportQueue } from "./src/services/video/export-queue";
       window.runBenchmark = async (reservations) => {
-        const rate = 48000, seconds = 30, count = rate * seconds;
+        const rate = 48000, seconds = ${seconds}, count = rate * seconds;
         const wav = new ArrayBuffer(44 + count * 2), view = new DataView(wav);
         const ascii = (at, value) => { for (let i = 0; i < value.length; i++) view.setUint8(at + i, value.charCodeAt(i)); };
         ascii(0, "RIFF"); view.setUint32(4, wav.byteLength - 8, true);
@@ -30,10 +42,10 @@ const bundle = await build({
         context.fillStyle = "#f0c050"; context.fillRect(12, 12, 40, 40);
         const [original] = await buildLocalJobs({
           id: "benchmark", mode: "all-versions", layout: "provisional-v1",
-          cover: cover.toDataURL(), coverId: "benchmark-cover", names: "One\\nTwo\\nThree",
+          cover: cover.toDataURL(), coverId: "benchmark-cover", names: ${JSON.stringify(names)},
           ranges: [], username: "@benchmark", scaleFactor: 1, cropTop: 0, cropBottom: 0,
           sources: [{ id: "tone", file, url: "", duration: seconds, width: 0, height: 0,
-            start: 0, end: seconds, markers: "10,20" }],
+            start: 0, end: seconds, markers: ${JSON.stringify(markers)} }],
         });
         if (!original.timestamped) throw Error("Timed encoding was not selected");
         const job = original;
@@ -65,7 +77,7 @@ const bundle = await build({
             })), false);
           });
           window.benchmarkBlobs = queue.getSnapshot().entries.map((entry) => entry.result.blob);
-          return { durationSeconds: seconds, versions: 3, reservations,
+          return { durationSeconds: seconds, versions: ${versionCount}, reservations,
             width: job.width, height: job.height, totalMs: performance.now() - started,
             durationsMs, peakJsHeapBytes: peakJsHeap,
             bytes: queue.getSnapshot().entries.map((entry) => entry.result.blob.size) };
@@ -135,13 +147,13 @@ try {
     ], { encoding: "utf8" }));
     const video = streams.find((track) => track.codec_type === "video");
     const audio = streams.find((track) => track.codec_type === "audio");
-    if (Math.abs(Number(video?.duration) - 30) > 0.001 ||
-        Math.abs(Number(audio?.duration) - 30) > 0.001 ||
-        Number(video?.nb_read_frames) !== 1800)
+    if (Math.abs(Number(video?.duration) - seconds) > 0.001 ||
+        Math.abs(Number(audio?.duration) - seconds) > 0.001 ||
+        Number(video?.nb_read_frames) !== seconds * 60)
       throw Error(`Long output ${index + 1} has an invalid duration or frame count`);
     execFileSync("ffmpeg", ["-v", "error", "-xerror", "-i", path,
       "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"]);
-    const tailPcm = execFileSync("ffmpeg", ["-v", "error", "-xerror", "-ss", "29.97",
+    const tailPcm = execFileSync("ffmpeg", ["-v", "error", "-xerror", "-ss", String(seconds - 0.03),
       "-i", path, "-vn", "-t", "0.02", "-ac", "1", "-ar", "48000", "-f", "f32le", "pipe:1"]);
     if (tailPcm.byteLength < 480 * 4) throw Error(`Long output ${index + 1} has a short audio tail`);
     let power = 0;
@@ -155,7 +167,7 @@ try {
   const report = { ...result, peakBrowserProcessRssSumMiB: peakRssKiB / 1024,
     outputs, measuredAt: new Date().toISOString(), browser: browser.version() };
   await mkdir("artifacts", { recursive: true });
-  await writeFile(`artifacts/all-versions-benchmark-${reservationCount}.json`, JSON.stringify(report, null, 2) + "\n");
+  await writeFile(`artifacts/all-versions-benchmark-${seconds}s-${versionCount}v-${reservationCount}.json`, JSON.stringify(report, null, 2) + "\n");
   console.log(JSON.stringify(report));
 } finally {
   await browser.close();

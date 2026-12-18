@@ -8,8 +8,8 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-for (const cancelDuringRest of [false, true])
-  it(`pauses recording and playback during rest (cancel=${cancelDuringRest})`, async () => {
+for (const [cancelDuringRest, timestamped] of [[false, false], [true, false], [false, true]])
+  it(`pauses recording and playback during rest (cancel=${cancelDuringRest}, timed=${timestamped})`, async () => {
     vi.useFakeTimers();
     const states: string[] = [],
       tracks = [{ stop: vi.fn(), requestFrame: vi.fn() }];
@@ -20,7 +20,9 @@ for (const cancelDuringRest of [false, true])
       style: { cssText: "" },
       src: "",
       ended: false,
+      readyState: 0,
       play: async () => {
+        if (timestamped) states.push("play");
         playing = true;
         started = Date.now();
       },
@@ -29,7 +31,11 @@ for (const cancelDuringRest of [false, true])
         playing = false;
       },
       load() {
-        setTimeout(() => media.dispatchEvent(new Event("loadeddata")), 0);
+        media.readyState = 0;
+        setTimeout(() => {
+          media.readyState = 2;
+          media.dispatchEvent(new Event("loadeddata"));
+        }, 0);
       },
       remove: vi.fn(),
       removeAttribute: vi.fn(),
@@ -53,28 +59,30 @@ for (const cancelDuringRest of [false, true])
       createElement: (tag: string) => (tag === "canvas" ? canvas : media),
       body: { append: vi.fn() },
     });
-    class Recorder {
+    class Recorder extends EventTarget {
       static isTypeSupported() {
         return true;
       }
       state = "inactive";
-      onstop: (() => void) | null = null;
       start() {
         this.state = "recording";
         states.push("start");
+        this.dispatchEvent(new Event("start"));
       }
       pause() {
         this.state = "paused";
         states.push("pause");
+        this.dispatchEvent(new Event("pause"));
       }
       resume() {
         this.state = "recording";
         states.push("resume");
+        this.dispatchEvent(new Event("resume"));
       }
       stop() {
         this.state = "inactive";
         states.push("stop");
-        this.onstop?.();
+        this.dispatchEvent(new Event("stop"));
       }
     }
     vi.stubGlobal("MediaRecorder", Recorder);
@@ -93,6 +101,7 @@ for (const cancelDuringRest of [false, true])
     const result = encodeLocal(
       {
         filename: "test.mp4",
+        timestamped,
         width: 320,
         height: 180,
         pieces: [
@@ -111,6 +120,8 @@ for (const cancelDuringRest of [false, true])
       "4分休憩中（処理と録画を停止しています）",
     );
     expect(states.at(-1)).toBe("pause");
+    if (timestamped)
+      expect(states.slice(0, 4)).toEqual(["play", "start", "play", "pause"]);
     const pausedAt = (media as unknown as HTMLVideoElement).currentTime;
     if (cancelDuringRest) {
       const rejected = expect(result).rejects.toThrow("cancelled during rest");
