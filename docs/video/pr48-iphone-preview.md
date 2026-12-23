@@ -1,7 +1,7 @@
-# PR #48 iPhone preview
+# PR #48 / #60 iPhone preview
 
-The **PR 48 iPhone preview** workflow builds the exact PR head and stores
-`axfluxo-pr48-iphone-preview` as an artifact for seven days. It uses a read-only
+The **iPhone preview** workflow builds the exact allowlisted PR head and stores
+`axfluxo-pr48-iphone-preview` or `axfluxo-pr60-iphone-preview` as an artifact for seven days. It uses a read-only
 checkout and has no deployment job or hosting credentials. The production
 Pages workflow continues to deploy only from main.
 

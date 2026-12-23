@@ -1,4 +1,4 @@
-name: PR 48 iPhone preview
+name: iPhone preview
 on:
   pull_request:
     types: [opened, reopened, synchronize]
@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   preview:
-    if: github.event.pull_request.number == 48 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'fix/all-versions-reference-export'
+    if: github.event.pull_request.head.repo.full_name == github.repository && ((github.event.pull_request.number == 48 && github.event.pull_request.head.ref == 'fix/all-versions-reference-export') || (github.event.pull_request.number == 60 && github.event.pull_request.head.ref == 'fix/av-followup-20261213'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -24,14 +24,16 @@ jobs:
       - run: npm ci
       - run: npm run typecheck && npm run lint
       - run: node scripts/build-iphone-preview.mjs
+        env:
+          AX_PREVIEW_PR: ${{ github.event.pull_request.number }}
       - uses: actions/upload-artifact@v4
         with:
-          name: axfluxo-pr48-iphone-preview
+          name: axfluxo-pr${{ github.event.pull_request.number }}-iphone-preview
           path: work/iphone-preview/
           retention-days: 7
           if-no-files-found: error
   browser-audit:
-    if: github.event.pull_request.number == 48 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'fix/all-versions-reference-export'
+    if: github.event.pull_request.head.repo.full_name == github.repository && ((github.event.pull_request.number == 48 && github.event.pull_request.head.ref == 'fix/all-versions-reference-export') || (github.event.pull_request.number == 60 && github.event.pull_request.head.ref == 'fix/av-followup-20261213'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -54,6 +56,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: pr48-browser-diagnostics
+          name: pr${{ github.event.pull_request.number }}-browser-diagnostics
           path: test-results/video-browser/
           retention-days: 7
