@@ -114,30 +114,45 @@ function wait(ms: number, signal: AbortSignal) {
     signal.addEventListener("abort", aborted, { once: true });
   });
 }
+const playbackAttempts = new WeakMap<Pick<HTMLVideoElement, "play" | "pause">, object>();
 /** Bound native playback acknowledgements, not the user's gesture wait. */
 export function awaitPlayback(
-  media: Pick<HTMLVideoElement, "play">,
+  media: Pick<HTMLVideoElement, "play" | "pause">,
   signal: AbortSignal,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
+    const attempt = {};
+    playbackAttempts.set(media, attempt);
     let settled = false;
+    let failedAttempt = false;
+    const stopPlayback = () => {
+      if (playbackAttempts.get(media) !== attempt) return;
+      try { media.pause(); } catch { /* Best-effort cleanup. */ }
+    };
     const finish = (error?: unknown, failed = false) => {
       if (settled) return;
       settled = true;
+      failedAttempt = failed;
       clearTimeout(timer);
       signal.removeEventListener("abort", aborted);
-      if (failed) reject(error);
-      else resolve();
+      if (failed) {
+        stopPlayback();
+        reject(error);
+      } else resolve();
     };
     const aborted = () => finish(signal.reason, true);
     const timer = setTimeout(() => {
       finish(Error("再生開始がタイムアウトしました。再試行してください。"), true);
     }, 30_000);
     signal.addEventListener("abort", aborted, { once: true });
+    if (signal.aborted) { aborted(); return; }
     try {
       // Keep the native call synchronous for Safari user activation.
-      media.play().then(() => finish(), (error) => finish(error, true));
+      media.play().then(() => {
+        if (failedAttempt) stopPlayback();
+        else finish();
+      }, (error) => finish(error, true));
     } catch (error) {
       finish(error, true);
     }
@@ -186,6 +201,7 @@ async function playForEncode(
       );
     };
     signal.addEventListener("abort", cancelled, { once: true });
+    if (signal.aborted) { cancelled(); return; }
     document.body.append(button);
   });
 }

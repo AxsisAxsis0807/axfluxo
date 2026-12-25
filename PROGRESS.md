@@ -497,3 +497,11 @@
 
 - 基準 `4bc2fd614d42b2e17b7a49db87adf709d63df6da`。過去の12/12拒否を再現する専用ブラウザー監査を追加。0.5/1/1.5/3/10/30秒、48kHz stereo WAV、先頭100ms別周波数、WebCodecs無効、録画・再生イベント、復号PCM長・先頭末尾RMSを検査。失敗を成功扱いしない。単独ワーカーで実行し診断を保存。
 - 製品の同期処理・許容値は未変更。監査実行結果待ち。根本修正未完了、mainマージ・公開なし。
+
+
+## 2026-12-25: playback race and publication safety
+- Baseline 57f293827e84b14c5ffd43d1a8519432e23cfbdd. Playback timeout/abort pauses only the current attempt; late completion cannot pause a newer attempt. Gesture wait checks cancellation after listener registration.
+- Added regression assertions for late completion and superseding playback. Tests pending CI.
+- Pages requires explicit Supabase variables; existing live authentication check unchanged. DNS/configuration recovery remains unverified.
+- CI now gates high/critical production dependency advisories. Next.js upgrade pending registry-generated lockfile; no fabricated integrity values.
+- Native recorder precision, OPFS, physical iPhone, final audit and publication remain open. No validator or FNF-specific changes.
