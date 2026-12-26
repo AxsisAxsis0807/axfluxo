@@ -1,7 +1,15 @@
+import type { OpfsOutputReference } from "./opfs-output";
 import type { LocalEncodeJob } from "./local-encode";
 import type { CloudLocalRecipe, RecoverableLocalJob } from "./cloud-local-job";
 export type ExportState =
   "queued" | "preparing" | "rendering" | "completed" | "failed" | "cancelled";
+export type ExportResult = {
+  blob: Blob;
+  filename: string;
+  note?: string;
+  opfs?: OpfsOutputReference;
+  discard?: () => Promise<void>;
+};
 export type ExportEntry = {
   id: string;
   interrupted?: boolean;
@@ -18,7 +26,7 @@ export type ExportEntry = {
   cloudRecovery?: CloudLocalRecipe;
   recovery?: LocalEncodeJob["recovery"];
   rest: boolean;
-  result?: { blob: Blob; filename: string; note?: string };
+  result?: Omit<ExportResult, "discard">;
   error?: string;
 };
 export type ExportRunner = (
@@ -26,7 +34,8 @@ export type ExportRunner = (
   signal: AbortSignal,
   rest: boolean,
   update: (progress: number, message: string) => void,
-) => Promise<{ blob: Blob; filename: string; note?: string }>;
+  remainingOutputBytes: number,
+) => Promise<ExportResult>;
 const activeStates = new Set<ExportState>(["preparing", "rendering"]);
 /** One slot is held through cancellation cleanup. Components never own the runner. */
 export class ExportQueue {
@@ -217,12 +226,16 @@ export class ExportQueue {
               message,
             });
         },
+        this.outputBudget - retained,
       );
       acceptingProgress = false;
+      if (control.signal.aborted) await result.discard?.().catch(() => {});
       control.signal.throwIfAborted();
+      const { discard: _discard, ...completed } = result;
+      void _discard;
       this.change(entry.id, {
         state: "completed",
-        result,
+        result: completed,
         filename: result.filename,
         progress: 1,
         message: result.note ? `完了・保存できます。 ${result.note}` : "完了・保存できます",

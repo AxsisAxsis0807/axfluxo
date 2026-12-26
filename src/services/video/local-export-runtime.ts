@@ -18,7 +18,7 @@ export function allowExportAudio(): Promise<void> {
   }
 }
 export const localExportQueue = new ExportQueue(
-  async (job, signal, rest, update) => {
+  async (job, signal, rest, update, remainingOutputBytes) => {
     if (!isUnlocked(sessionStorage)) {
       localExportQueue.pause();
       throw Error("簡易ロックを解除して再試行してください。");
@@ -73,6 +73,9 @@ export const localExportQueue = new ExportQueue(
       let message = "端末内で処理中",
         progress = 0,
         lastUpdate = 0;
+      const opfsLimit = persistenceEnabled &&
+        (job.recovery?.project.mode === "all-versions" || job.cloudRecovery?.kind === "all-versions")
+        ? remainingOutputBytes : undefined;
       const result = await encodeLocal(
         owned,
         audio,
@@ -91,10 +94,16 @@ export const localExportQueue = new ExportQueue(
         (value) => {
           progress = value;
         },
+        opfsLimit,
       );
-      if (persistenceEnabled) await renewRecoveryLease();
-      signal.throwIfAborted();
-      return result;
+      try {
+        if (persistenceEnabled) await renewRecoveryLease();
+        signal.throwIfAborted();
+        return result;
+      } catch (error) {
+        await result.discard?.().catch(() => {});
+        throw error;
+      }
     } finally {
       urls.forEach(URL.revokeObjectURL);
     }
@@ -167,6 +176,7 @@ function initializeExportRecovery() {
       void (async () => {
         await acquireStartupRecoveryLease(signal, () => {});
         const entries = await loadExportEntries();
+        void collectOrphanedExportOutputs().catch(reportCollectionFailure);
         signal.throwIfAborted();
         const wasPaused = localExportQueue.getSnapshot().paused;
         localExportQueue.restore(entries);
@@ -197,7 +207,10 @@ export async function discoverExportRecovery(signal: AbortSignal, explicitRetry 
     const count = await countStoredExportEntries();
     signal.throwIfAborted();
     if (count) await initializeExportRecovery();
-    else if (!initialized) setRecoveryError("");
+    else if (!initialized) {
+      setRecoveryError("");
+      void collectOrphanedExportOutputs().catch(reportCollectionFailure);
+    }
   } catch (error) {
     if (!signal.aborted && (!restored || explicitRetry)) setRecoveryError(recoveryMessage(error));
   }
@@ -261,6 +274,7 @@ localExportQueue.subscribe(scheduleHeartbeat);
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", () => {
     pageHidden = true;
+    if (localExportQueue.isRunning()) localExportQueue.pause(true);
     clearTimeout(heartbeat);
     heartbeat = undefined;
   });
@@ -271,12 +285,17 @@ if (typeof window !== "undefined") {
 }
 import {
   acquireStartupRecoveryLease,
+  collectOrphanedExportOutputs,
   countStoredExportEntries,
   loadExportEntries,
   saveExportEntries,
   recoveryMessage,
   renewRecoveryLease,
 } from "./recovery-store";
+
+function reportCollectionFailure(error: unknown) {
+  console.warn("[AxFluxo] temporary output cleanup failed", error);
+}
 
 let retrying: Promise<void> | undefined;
 export function retryRecoveryPersistence() {

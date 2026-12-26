@@ -1,3 +1,4 @@
+import { collectOpfsOutputs, readOpfsOutput, type OpfsOutputReference } from "./opfs-output";
 import type { ExportEntry } from "./export-queue";
 import type { LocalProjectData, Source } from "./local-project";
 
@@ -12,7 +13,7 @@ type StoredEntry = Omit<
   ExportEntry,
   "input" | "recovery" | "persistedRecipe" | "result"
 > & {
-  result?: { filename: string };
+  result?: { filename: string; opfs?: OpfsOutputReference };
   order: number;
   recipe?: { project: StoredProject; index: number };
 };
@@ -549,7 +550,7 @@ async function collectAssets(tx: IDBTransaction) {
     project.sources.forEach((s) => referenced.add(assetKey(project, s.id)));
     if (project.coverId) referenced.add(assetKey(project, project.coverId));
   }
-  rows.filter((r) => r.result).forEach((r) => referenced.add(`output:${r.id}`));
+  rows.filter((r) => r.result && !r.result.opfs).forEach((r) => referenced.add(`output:${r.id}`));
   const meta = tx.objectStore("meta");
   for (const key of await request(meta.getAllKeys())) {
     if (!String(key).startsWith("staging:")) continue;
@@ -582,7 +583,7 @@ export async function saveExportEntries(
       projectAssets(recipe.project).forEach(([key, blob]) =>
         assets.set(key, blob),
       );
-    if (entry.result) assets.set(`output:${entry.id}`, entry.result.blob);
+    if (entry.result && !entry.result.opfs) assets.set(`output:${entry.id}`, entry.result.blob);
   }
   await checkCapacity([...assets]);
   for (const [key, blob] of assets) await prepareAsset(key, blob);
@@ -616,11 +617,20 @@ export async function saveExportEntries(
       if (result) {
         const outputKey = `output:${entry.id}`;
         tx.objectStore("meta").delete(stagingKey(outputKey));
-        row.result = { filename: result.filename };
+        row.result = { filename: result.filename, ...(result.opfs ? { opfs: result.opfs } : {}) };
       }
       jobs.put(row, entry.id);
     }
     await collectAssets(tx);
+  });
+}
+export async function collectOrphanedExportOutputs() {
+  await collectOpfsOutputs(async name => {
+    const db = await open();
+    const rows = (await request(
+      db.transaction("jobs").objectStore("jobs").getAll(),
+    )) as StoredEntry[];
+    return rows.some(row => row.result?.opfs?.name === name);
   });
 }
 export async function loadExportEntries(): Promise<ExportEntry[]> {
@@ -636,13 +646,15 @@ export async function loadExportEntries(): Promise<ExportEntry[]> {
     const { recipe, order: _order, result: savedResult, ...entry } = row;
     void _order;
     if (savedResult) {
-      const { blob } = await readAsset(`output:${entry.id}`);
+      const blob = savedResult.opfs
+        ? await readOpfsOutput(savedResult.opfs)
+        : (await readAsset(`output:${entry.id}`)).blob;
       if (!blob?.size)
         throw Error("完成動画を読み込めません。データを保持しました。");
       entries.push({
         ...entry,
         persistedRecipe: recipe,
-        result: { filename: entry.filename, blob },
+        result: { filename: entry.filename, blob, ...(savedResult.opfs ? { opfs: savedResult.opfs } : {}) },
         state: "completed",
       });
       continue;

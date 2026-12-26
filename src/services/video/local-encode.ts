@@ -1,3 +1,4 @@
+import type { ExportResult } from "./export-queue";
 import { transitionRecorder } from "./local-recorder";
 import { waitForMediaState } from "./media-readiness";
 import {
@@ -214,7 +215,8 @@ export async function encodeLocal(
   budget: { processing: number },
   status: (s: string) => void,
   progress: (fraction: number) => void = () => {},
-) {
+  opfsLimit?: number,
+): Promise<ExportResult> {
   const timed = usesTimedLocalEncoding(job);
   if (job.timestamped)
     setEncodeReport({
@@ -246,6 +248,7 @@ export async function encodeLocal(
             budget.processing = 0;
           });
         },
+        opfsLimit,
       );
     } else
       result = await recordLocal(
