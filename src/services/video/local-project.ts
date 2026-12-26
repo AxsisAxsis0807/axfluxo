@@ -1,7 +1,6 @@
 import { ALL_VERSIONS_REFERENCE as REF, type AllVersionsLayout } from "../../domain/video/all-versions-reference";
 import {
-  drawAllVersionsCover,
-  drawBlurredCover,
+  provisionalArtwork,
   drawReferenceFrame,
   loadReferenceFonts,
   referenceArtwork,
@@ -219,6 +218,7 @@ async function createLocalJobs(
   signal?.throwIfAborted();
   const artwork = reference ? await referenceArtwork(image, width, height, true, signal) : null;
   signal?.throwIfAborted();
+  let provisional: HTMLCanvasElement | undefined;
   const drawTitle = referenceCanvasTitle(labels);
   const versions = intervals.map(({ start, end }) => ({
     startFrame: Math.round(start * 60),
@@ -244,10 +244,9 @@ async function createLocalJobs(
           return;
         }
         if (!image) return;
-        ctx.fillStyle = "black";
-        ctx.fillRect(0, 0, 1920, 1080);
-        drawBlurredCover(ctx, image, 1920, 1080, 2080, 1200, 0.65);
-        drawAllVersionsCover(ctx, image, 660, 130, 600);
+        // Queued jobs only allocate the flattened canvas when drawing starts.
+        provisional ??= provisionalArtwork(image, width, height, "local");
+        ctx.drawImage(provisional, 0, 0);
         const i = intervals.findIndex(
           (v) => seconds >= v.start && seconds < v.end,
         );

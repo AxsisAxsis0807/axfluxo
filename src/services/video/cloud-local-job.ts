@@ -7,9 +7,9 @@ import { projectsClient } from "./projects-client";
 import { fnfClient } from "./fnf-client";
 import { ContentCache } from "./content-cache";
 import { imageForEncode, type LocalEncodeJob } from "./local-encode";
+import { createLatestPromiseCache } from "./latest-promise-cache";
 import {
-  drawAllVersionsCover,
-  drawBlurredCover,
+  provisionalArtwork,
   drawReferenceFrame,
   loadReferenceFonts,
   referenceArtwork,
@@ -57,21 +57,16 @@ export function restoreCloudLocalJob(value: CloudLocalRecipe): RecoverableLocalJ
     pieces: [piece(range.startUs, range.endUs)] };
 }
 
-// Reservations of the same project rebuild the same cover, text overlays and
-// artwork. Share one decoded copy per content key, and drop the previous
-// project's entries when another project is built, so queued reservations do
-// not multiply the decoded image memory. Version overlays still scale with the
-// version count: every one can be drawn, so the renderer must keep them.
-// The count limit is only a safety net for builds that fail before pruning.
-let sharedScope = "";
+type PreparedArtwork = {
+  artwork: HTMLCanvasElement | null;
+  provisional: HTMLCanvasElement | null;
+  overlays: HTMLImageElement[];
+};
+const preparedAllVersions = createLatestPromiseCache<PreparedArtwork>();
 const sharedImages = new ContentCache<HTMLImageElement>(96);
-let sharedArtwork: { key: string; canvas: Promise<HTMLCanvasElement> } | null = null;
-function shareScope(scope: string) {
-  if (scope === sharedScope) return;
-  sharedScope = scope;
-  sharedImages.clear();
-  sharedArtwork = null;
-}
+const sharedArtwork = createLatestPromiseCache<HTMLCanvasElement>();
+let activeSnapshot: object | undefined;
+
 
 export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: AuthenticatedApi): Promise<RecoverableLocalJob[]> {
   // Parse creates a detached snapshot before the first asynchronous operation.
@@ -102,56 +97,48 @@ export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: Au
     const remote = projectsClient(auth, recipe.ownerId);
     const reference = project.design.layout === "reference-pasa-v1";
     const names = projectNames(project), versions = versionIntervals(project);
-    const scope = `${recipe.ownerId}|${project.id}`;
-    shareScope(scope);
-    const coverKey = project.cover
-      ? `${scope}|cover|${project.cover.versionId}` : null;
-    const cover = coverKey
-      ? await sharedImages.get(coverKey, async () =>
-          imageForEncode(await access(project.cover!.versionId)),
-        )
-      : null;
-    if (!reference && !cover) throw Error("カバー画像を選択してください。");
-    const overlays: HTMLImageElement[] = [];
-    const overlayKey = `${scope}|overlay|${JSON.stringify({ design: project.design, removeNumbers: project.removeNumbers, namesText: project.namesText, versions })}|`;
-    if (reference) await loadReferenceFonts(names);
-    else for (let i = 0; i < versions.length; i++) {
-      const index = i;
-      overlays.push(
-        await sharedImages.get(`${overlayKey}${index}`, async () => {
-          const r = await remote.text(project, index);
-          return imageForEncode(`data:image/png;base64,${r.png}`);
-        }),
-      );
-    }
-    // Names and cover selections change during a session. Keep only the images
-    // this reservation still draws, so repeated attempts cannot retain every
-    // earlier cover and overlay set. Pruning happens after every image loaded.
-    sharedImages.prune(
-      (key) => key === coverKey || key.startsWith(overlayKey),
-    );
-    const drawTitle = reference ? referenceCanvasTitle(names) : null;
     const height = project.design.height,
       width = (height * 16) / 9;
-    const artworkKey = `${scope}|artwork|${project.cover?.versionId ?? "none"}|${width}x${height}|${JSON.stringify(project.design)}`;
-    // Capture the entry for this build. A concurrent build for another project
-    // can replace the shared slot while this one awaits, and its canvas may have
-    // a different size or cover.
-    let artworkEntry: typeof sharedArtwork = null;
-    if (reference) {
-      if (sharedArtwork?.key !== artworkKey) {
-        const entry = { key: artworkKey, canvas: referenceArtwork(cover, width, height) };
-        sharedArtwork = entry;
-        void entry.canvas.catch(() => {
-          if (sharedArtwork === entry) sharedArtwork = null;
-        });
-      }
-      artworkEntry = sharedArtwork;
-    }
-    const artwork = artworkEntry ? await artworkEntry.canvas : null;
-    // The reference artwork already contains the cover. Do not retain a second
-    // decoded full-size image in every queued reservation.
-    const staticCover = reference ? null : cover;
+    const key = JSON.stringify([recipe.ownerId, project]);
+    const scope = JSON.stringify([recipe.ownerId, project.id]);
+    const coverKey = JSON.stringify([scope, "cover", project.cover?.versionId]);
+    const overlayKey = JSON.stringify([scope, project.design, project.removeNumbers, names, versions]);
+    const overlayKeys = versions.map((_, index) => JSON.stringify([overlayKey, index]));
+    const keep = new Set(reference ? [] : [coverKey, ...overlayKeys]);
+    const { artwork, provisional, overlays } =
+      await preparedAllVersions.get(key, async () => {
+        const snapshot = {};
+        activeSnapshot = snapshot;
+        sharedImages.prune(imageKey => keep.has(imageKey));
+        // Register the snapshot before waiting on fonts so a stalled job cannot displace a later one.
+        if (reference) await loadReferenceFonts(names);
+        const loadImage = (imageKey: string, load: () => Promise<HTMLImageElement>) =>
+          activeSnapshot === snapshot ? sharedImages.get(imageKey, load) : load();
+        const coverId = project.cover?.versionId;
+        const prepareCover = async (id: string) => imageForEncode(await access(id));
+        const prepareBackdrop = (kind: "reference" | "provisional", load: () => Promise<HTMLCanvasElement>) =>
+          activeSnapshot === snapshot
+            ? sharedArtwork.get(JSON.stringify([scope, kind, coverId, width, height]), load)
+            : load();
+        if (reference) {
+          const artwork = await prepareBackdrop("reference", async () =>
+            referenceArtwork(coverId ? await prepareCover(coverId) : null, width, height));
+          return { artwork, provisional: null, overlays: [] };
+        }
+        const cover = coverId ? await loadImage(coverKey, () => prepareCover(coverId)) : null;
+        if (!cover) throw Error("カバー画像を選択してください。");
+        const overlays: HTMLImageElement[] = [];
+        for (let i = 0; i < versions.length; i++) {
+          overlays.push(await loadImage(overlayKeys[i], async () => {
+            const result = await remote.text(project, i);
+            return imageForEncode(`data:image/png;base64,${result.png}`);
+          }));
+        }
+        const provisional = await prepareBackdrop("provisional", async () =>
+          provisionalArtwork(cover, width, height, "cloud"));
+        return { artwork: null, provisional, overlays };
+      });
+    const drawTitle = reference ? referenceCanvasTitle(names) : null;
     return [
       {
         cloudRecovery: recipe,
@@ -170,16 +157,10 @@ export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: Au
               project.design, drawTitle);
             return;
           }
-          if (!staticCover) return;
+          if (!provisional) return;
+          ctx.drawImage(provisional, 0, 0);
           ctx.save();
           ctx.scale(width / 1920, height / 1080);
-          ctx.fillStyle = "black";
-          ctx.fillRect(0, 0, 1920, 1080);
-          drawBlurredCover(ctx, staticCover, 1920, 1080, 2150, 1210, 0.7);
-          const size = 605;
-          drawAllVersionsCover(ctx, staticCover, (1920 - size) / 2, 130, size);
-          ctx.fillStyle = "rgba(0,0,0,.48)";
-          ctx.fillRect(96, 842, 1728, 162);
           const frame = Math.floor(seconds * 60),
             i = versions.findIndex(
               (v) => frame >= v.startFrame && frame < v.endFrame,

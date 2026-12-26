@@ -114,7 +114,7 @@ export function bindTrimPlayback(video: HTMLMediaElement, ranges: TrimRange[]) {
         // both the replaced position and a reported stale result count.
         // A report that arrives while our correction is still unanswered is
         // the engine echoing an old position, unless the user just interacted.
-        if (echoed(video.currentTime) || (awaitingResult && !userIntent)) {
+        if (!userIntent && (echoed(video.currentTime) || awaitingResult)) {
           retryLater();
           return;
         }

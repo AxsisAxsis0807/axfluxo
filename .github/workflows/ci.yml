@@ -3,6 +3,9 @@ on:
   push:
     branches: [main, "feat/**"]
   pull_request:
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Publishable values only. Variables override these public project defaults.
 env:
   NEXT_PUBLIC_VIDEO_API_ORIGIN: ${{ vars.NEXT_PUBLIC_VIDEO_API_ORIGIN }}
@@ -23,6 +26,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm run lint
       - name: Ensure local media probe tools

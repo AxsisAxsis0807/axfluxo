@@ -1,8 +1,26 @@
 import { chromium } from "@playwright/test";
 import { build } from "esbuild";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
+
+const seconds = Number(process.env.AX_BENCHMARK_SECONDS || 30);
+if (!Number.isInteger(seconds) || seconds < 1 || seconds > 300)
+  throw Error("AX_BENCHMARK_SECONDS must be a whole number from 1 to 300");
+const outputStorage = process.env.AX_BENCHMARK_OUTPUT || "ram";
+if (!["ram", "opfs"].includes(outputStorage))
+  throw Error("AX_BENCHMARK_OUTPUT must be ram or opfs");
+const cancelAt = Number(process.env.AX_BENCHMARK_CANCEL_AT || 0);
+if (!Number.isFinite(cancelAt) || cancelAt < 0 || cancelAt >= 1)
+  throw Error("AX_BENCHMARK_CANCEL_AT must be in [0, 1)");
+const versionCount = Number(process.env.AX_BENCHMARK_VERSIONS || 3);
+if (!Number.isInteger(versionCount) || versionCount < 1 || versionCount > 24)
+  throw Error("AX_BENCHMARK_VERSIONS must be a whole number from 1 to 24");
+// Even Version boundaries across the source, so each job renders this many versions.
+const markers = Array.from({ length: versionCount - 1 },
+  (_, index) => ((index + 1) * seconds / versionCount).toFixed(2)).join(",");
+const names = Array.from({ length: versionCount },
+  (_, index) => "Version " + (index + 1)).join("\n");
 
 const bundle = await build({
   stdin: {
@@ -10,9 +28,10 @@ const bundle = await build({
     contents: `
       import { buildLocalJobs } from "./src/services/video/local-project";
       import { encodeLocal } from "./src/services/video/local-encode";
+      import { getEncodeReport } from "./src/services/video/local-encode-diagnostics";
       import { ExportQueue } from "./src/services/video/export-queue";
       window.runBenchmark = async (reservations) => {
-        const rate = 48000, seconds = 30, count = rate * seconds;
+        const rate = 48000, seconds = ${seconds}, count = rate * seconds;
         const wav = new ArrayBuffer(44 + count * 2), view = new DataView(wav);
         const ascii = (at, value) => { for (let i = 0; i < value.length; i++) view.setUint8(at + i, value.charCodeAt(i)); };
         ascii(0, "RIFF"); view.setUint32(4, wav.byteLength - 8, true);
@@ -30,31 +49,55 @@ const bundle = await build({
         context.fillStyle = "#f0c050"; context.fillRect(12, 12, 40, 40);
         const [original] = await buildLocalJobs({
           id: "benchmark", mode: "all-versions", layout: "provisional-v1",
-          cover: cover.toDataURL(), coverId: "benchmark-cover", names: "One\\nTwo\\nThree",
+          cover: cover.toDataURL(), coverId: "benchmark-cover", names: ${JSON.stringify(names)},
           ranges: [], username: "@benchmark", scaleFactor: 1, cropTop: 0, cropBottom: 0,
           sources: [{ id: "tone", file, url: "", duration: seconds, width: 0, height: 0,
-            start: 0, end: seconds, markers: "10,20" }],
+            start: 0, end: seconds, markers: ${JSON.stringify(markers)} }],
         });
         if (!original.timestamped) throw Error("Timed encoding was not selected");
         const job = original;
+        const storageBefore = await navigator.storage.estimate();
         const durationsMs = [];
-        let peakJsHeap = 0;
+        let peakJsHeap = performance.memory?.usedJSHeapSize;
+        const cancelAt = ${cancelAt};
+        let cancelledAt;
+        let cleanedAt;
+        let cancelHeapBytes;
+        let cancelPendingBytes;
         const sample = setInterval(() => {
-          peakJsHeap = Math.max(peakJsHeap, performance.memory?.usedJSHeapSize ?? 0);
+          if (performance.memory) peakJsHeap = Math.max(peakJsHeap ?? 0, performance.memory.usedJSHeapSize);
         }, 100);
         const queue = new ExportQueue(async (input, signal, rest, update) => {
           const started = performance.now();
-          const result = await encodeLocal(input, undefined, signal, rest,
-            { processing: 0 }, () => {}, (fraction) => update(fraction, "rendering"));
-          durationsMs.push(performance.now() - started);
-          return result;
+          try {
+            const result = await encodeLocal(input, undefined, signal, rest,
+              { processing: 0 }, () => {}, (fraction) => {
+                update(fraction, "rendering");
+                if (cancelAt && fraction >= cancelAt && cancelledAt === undefined) {
+                  cancelledAt = performance.now();
+                  cancelHeapBytes = performance.memory?.usedJSHeapSize;
+                  queue.cancel(queue.getSnapshot().entries[0].id);
+                }
+              }, ${outputStorage === "opfs" ? 512 * 1024 * 1024 : "undefined"});
+            if (${outputStorage === "opfs"} && !result.opfs)
+              throw Error("OPFS output was requested but unavailable");
+            durationsMs.push(performance.now() - started);
+            return result;
+          } finally {
+            if (cancelledAt !== undefined) {
+              cleanedAt = performance.now();
+              cancelPendingBytes = getEncodeReport()?.peakPendingWriteBytes;
+            }
+          }
         });
         const started = performance.now();
         try {
           await new Promise((resolve, reject) => {
             const stop = queue.subscribe(() => {
               const entries = queue.getSnapshot().entries;
-              if (entries.some((entry) => entry.state === "failed")) {
+              if (cleanedAt !== undefined && !queue.isRunning()) {
+                stop(); resolve();
+              } else if (entries.some((entry) => entry.state === "failed")) {
                 stop(); reject(Error(entries.find((entry) => entry.state === "failed").error));
               } else if (entries.length === reservations && entries.every((entry) => entry.state === "completed")) {
                 stop(); resolve();
@@ -64,8 +107,22 @@ const bundle = await build({
               ...job, filename: index ? "All Versions " + (index + 1) + ".mp4" : job.filename,
             })), false);
           });
+          if (cleanedAt !== undefined) {
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            const root = await navigator.storage.getDirectory();
+            let residualFiles = 0;
+            try {
+              const folder = await root.getDirectoryHandle("axfluxo-video-outputs-v1");
+              for await (const file of folder.values()) if (file.kind === "file") residualFiles++;
+            } catch (error) {
+              if (error.name !== "NotFoundError") throw error;
+            }
+            return { durationSeconds: seconds, storageBefore, storageAfter: await navigator.storage.estimate(),
+              cancelAt, cleanupMs: cleanedAt - cancelledAt, residualFiles, cancelPendingBytes,
+              peakJsHeapBytes: peakJsHeap, cancelHeapBytes, postCancelHeapBytes: performance.memory?.usedJSHeapSize };
+          }
           window.benchmarkBlobs = queue.getSnapshot().entries.map((entry) => entry.result.blob);
-          return { durationSeconds: seconds, versions: 3, reservations,
+          return { storageBefore, storageAfter: await navigator.storage.estimate(), report: getEncodeReport(), durationSeconds: seconds, versions: ${versionCount}, reservations,
             width: job.width, height: job.height, totalMs: performance.now() - started,
             durationsMs, peakJsHeapBytes: peakJsHeap,
             bytes: queue.getSnapshot().entries.map((entry) => entry.result.blob.size) };
@@ -85,9 +142,12 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage();
 const reservationCount = Number(process.env.AX_BENCHMARK_RESERVATIONS || 2);
-if (!Number.isInteger(reservationCount) || reservationCount < 1 || reservationCount > 3)
-  throw Error("AX_BENCHMARK_RESERVATIONS must be 1, 2 or 3");
+if (!Number.isInteger(reservationCount) || reservationCount < 1 || reservationCount > 3 || (cancelAt && reservationCount !== 1))
+  throw Error("AX_BENCHMARK_RESERVATIONS must be 1, 2 or 3 (1 for cancellation)");
+await mkdir("artifacts", { recursive: true });
+const downloadDir = await mkdtemp(join("artifacts", "benchmark-download-"));
 let peakRssKiB = 0;
+let latestRssKiB;
 let sampling = false;
 let busy = false;
 const cdp = await browser.newBrowserCDPSession();
@@ -103,6 +163,7 @@ const sampleRss = async () => {
         sum += Number(/VmRSS:\s+(\d+) kB/.exec(status)?.[1] ?? 0);
       } catch { /* A short-lived renderer may have exited. */ }
     }
+    latestRssKiB = sum;
     peakRssKiB = Math.max(peakRssKiB, sum);
   } finally { busy = false; }
 };
@@ -118,30 +179,30 @@ try {
   try { result = await page.evaluate((count) => window.runBenchmark(count), reservationCount); }
   finally { sampling = false; clearInterval(timer); await sampleRss(); }
   const outputs = [];
-  for (let index = 0; index < reservationCount; index++) {
-    const base64 = await page.evaluate(async (number) => {
-      const blob = window.benchmarkBlobs[number];
-      return await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(reader.error);
-        reader.onload = () => resolve(String(reader.result).split(",")[1]);
-        reader.readAsDataURL(blob);
-      });
+  for (let index = 0; index < (result.cancelAt ? 0 : reservationCount); index++) {
+    const path = join(downloadDir, `output-${index + 1}.mp4`);
+    const downloaded = page.waitForEvent("download");
+    await page.evaluate(index => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(window.benchmarkBlobs[index]);
+      a.download = "benchmark.mp4";
+      a.click();
     }, index);
-    const path = `/tmp/axfluxo-benchmark-${index + 1}.mp4`;
-    await writeFile(path, Buffer.from(base64, "base64"));
+    await (await downloaded).saveAs(path);
     const { streams } = JSON.parse(execFileSync("ffprobe", [
       "-v", "error", "-show_streams", "-count_frames", "-of", "json", path,
     ], { encoding: "utf8" }));
     const video = streams.find((track) => track.codec_type === "video");
     const audio = streams.find((track) => track.codec_type === "audio");
-    if (Math.abs(Number(video?.duration) - 30) > 0.001 ||
-        Math.abs(Number(audio?.duration) - 30) > 0.001 ||
-        Number(video?.nb_read_frames) !== 1800)
+    if (Math.abs(Number(video?.duration) - seconds) > 0.001 ||
+        Math.abs(Number(audio?.duration) - seconds) > 0.001 ||
+        Number(video?.nb_read_frames) !== seconds * 60 ||
+        video?.width !== 1920 || video?.height !== 1080 ||
+        Number(audio?.sample_rate) !== 48000 || audio?.channels !== 2)
       throw Error(`Long output ${index + 1} has an invalid duration or frame count`);
     execFileSync("ffmpeg", ["-v", "error", "-xerror", "-i", path,
       "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"]);
-    const tailPcm = execFileSync("ffmpeg", ["-v", "error", "-xerror", "-ss", "29.97",
+    const tailPcm = execFileSync("ffmpeg", ["-v", "error", "-xerror", "-ss", String(seconds - 0.03),
       "-i", path, "-vn", "-t", "0.02", "-ac", "1", "-ar", "48000", "-f", "f32le", "pipe:1"]);
     if (tailPcm.byteLength < 480 * 4) throw Error(`Long output ${index + 1} has a short audio tail`);
     let power = 0;
@@ -153,10 +214,14 @@ try {
       videoFrames: Number(video.nb_read_frames), audioCodec: audio.codec_name, tailRms });
   }
   const report = { ...result, peakBrowserProcessRssSumMiB: peakRssKiB / 1024,
+    ...(result.cancelAt && latestRssKiB !== undefined ? { postCancelBrowserProcessRssSumMiB: latestRssKiB / 1024 } : {}),
     outputs, measuredAt: new Date().toISOString(), browser: browser.version() };
-  await mkdir("artifacts", { recursive: true });
-  await writeFile(`artifacts/all-versions-benchmark-${reservationCount}.json`, JSON.stringify(report, null, 2) + "\n");
+  const routeLabel = process.env.AX_BENCHMARK_OUTPUT || cancelAt ? `${outputStorage}-` : "";
+  const cancelLabel = cancelAt ? `-cancel-${cancelAt}` : "";
+  const filename = `all-versions-benchmark-${routeLabel}${seconds}s-${versionCount}v-${reservationCount}${cancelLabel}.json`;
+  await writeFile(join("artifacts", filename), JSON.stringify(report, null, 2) + "\n");
   console.log(JSON.stringify(report));
 } finally {
   await browser.close();
+  await rm(downloadDir, { recursive: true, force: true });
 }

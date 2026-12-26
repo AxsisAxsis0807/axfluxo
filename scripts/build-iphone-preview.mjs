@@ -5,6 +5,8 @@ import { join } from "node:path";
 const commit = execFileSync("git", ["rev-parse", "HEAD"], {
   encoding: "utf8",
 }).trim();
+const pr = process.env.AX_PREVIEW_PR ?? "48";
+if (!/^(48|60)$/.test(pr)) throw Error("Unsupported preview PR");
 const env = {
   ...process.env,
   NEXT_PUBLIC_IPHONE_PREVIEW: "true",
@@ -31,7 +33,7 @@ for (const path of [
 }
 await writeFile(
   join(target, "index.html"),
-  '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>AxFluxo PR #48</title><h1>AxFluxo PR #48 iPhoneプレビュー</h1><p><a href="/developer/all-versions/">All Versionsを開く</a></p></html>\n',
+  `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>AxFluxo PR #${pr}</title><h1>AxFluxo PR #${pr} iPhoneプレビュー</h1><p><a href="/developer/all-versions/">All Versionsを開く</a></p></html>\n`,
 );
 await writeFile(
   join(target, "_headers"),
@@ -42,4 +44,4 @@ await writeFile(
   Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
 `,
 );
-console.log(`PR #48 static preview: ${target} (${commit})`);
+console.log(`PR #${pr} static preview: ${target} (${commit})`);

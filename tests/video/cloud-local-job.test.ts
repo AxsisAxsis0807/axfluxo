@@ -8,6 +8,18 @@ import { ExportQueue, type ExportEntry } from "../../src/services/video/export-q
 import { saveExportEntries, loadExportEntries } from "../../src/services/video/recovery-store";
 import type { AuthenticatedApi } from "../../src/services/cloud-library/client";
 
+vi.mock(import("../../src/services/video/all-versions-canvas"), async (original) => ({
+  ...await original(),
+  loadReferenceFonts: vi.fn(async () => {}),
+  provisionalArtwork: vi.fn(() => ({} as HTMLCanvasElement)),
+  referenceArtwork: vi.fn(async () => ({} as HTMLCanvasElement)),
+  referenceCanvasTitle: vi.fn(() => () => {}),
+}));
+vi.mock(import("../../src/services/video/local-encode"), async (original) => ({
+  ...await original(),
+  imageForEncode: vi.fn(async () => ({} as HTMLImageElement)),
+}));
+
 const ownerId = "11111111-1111-4111-8111-111111111111";
 const reference = { libraryId: "library", fileId: "source", versionId: "immutable-version", hash: "a".repeat(64), kind: "video" as const };
 function recipes(): CloudLocalRecipe[] {
@@ -64,4 +76,38 @@ it("keeps old rows and completed output compatible with the new cloud recipe", a
   expect(await rows[0].result?.blob.text()).toBe("saved");
   expect(rows[1].state).toBe("failed");
   await saveExportEntries([]);
+});
+
+it("keeps the newer artwork cached when an older reference job is waiting on fonts", async () => {
+  const [older] = recipes();
+  if (older.kind !== "all-versions") throw Error("fixture");
+  const newer = {
+    ...older,
+    project: {
+      ...older.project,
+      design: { ...older.project.design, layout: "provisional-v1" as const },
+    },
+  };
+  const { promise: fonts, resolve: releaseFonts } = Promise.withResolvers<void>();
+  const { promise: waiting, resolve: waitingOnFonts } = Promise.withResolvers<void>();
+  const { loadReferenceFonts } = await import("../../src/services/video/all-versions-canvas");
+  vi.mocked(loadReferenceFonts).mockImplementationOnce(() => {
+    waitingOnFonts();
+    return fonts;
+  });
+  const request = vi.fn(async (path: string) => ({
+    ok: true,
+    data: path.endsWith("/access") ? { url: "cover.png" } : { png: "fixture" },
+  }));
+  const api = { me: async () => ({ ok: true, data: { ownerId } }), request } as unknown as AuthenticatedApi;
+  const olderJobs = buildCloudLocalJobs(older, api);
+  try {
+    await waiting;
+    await buildCloudLocalJobs(newer, api);
+  } finally {
+    releaseFonts();
+    await olderJobs;
+  }
+  await buildCloudLocalJobs(newer, api);
+  expect(request.mock.calls.filter(([path]) => path === "/projects/text-preview")).toHaveLength(1);
 });

@@ -23,6 +23,8 @@ import { setEncodeReport } from "./local-encode-diagnostics";
 import { aacPacketStartSample, localAudioBitrate } from "./local-timed-aac";
 import { opusPacketSamples } from "./local-timed-opus";
 import { validateLocalOutput } from "./local-output";
+import { advancePcmClock, createAudioPacketTrace } from "./local-audio-clock";
+import { createOpfsOutput } from "./opfs-output";
 
 const fps = 60;
 const samplesPerFrame = localAudioRate / fps;
@@ -35,6 +37,7 @@ export async function encodeTimedLocal(
   status: (message: string) => void,
   progress: (fraction: number) => void,
   pauseIfDue: (duration: number) => Promise<void> | undefined,
+  opfsLimit?: number,
 ) {
   signal.throwIfAborted();
   const videoOptions = {
@@ -128,6 +131,7 @@ export async function encodeTimedLocal(
 
   status("音声エンコーダーの時刻を確認中…");
   let nextAacSample = codecs[1] === "aac" ? await aacPacketStartSample() : 0;
+  const initialAacSample = nextAacSample;
   let nextOpusSample: number | undefined;
   signal.throwIfAborted();
   const createCanvas = (readback: boolean) => {
@@ -154,7 +158,16 @@ export async function encodeTimedLocal(
   const media = document.createElement("video");
   const chunks: Blob[] = [];
   let bytes = 0;
-  const target = new StreamTarget(
+  let storage: Awaited<ReturnType<typeof createOpfsOutput>>;
+  try {
+    if (opfsLimit !== undefined) storage = await createOpfsOutput(signal, opfsLimit);
+  } catch (error) {
+    canvas.width = canvas.height = 0;
+    throw error;
+  }
+  const bytesWritten = () => storage?.bytes ?? bytes;
+  let handedOff = false;
+  const target = storage?.target ?? new StreamTarget(
     new WritableStream({
       write({ position, data }) {
         const end = position + data.byteLength;
@@ -222,10 +235,13 @@ export async function encodeTimedLocal(
   // The audio-only target lets Mediabunny manage native priming and backpressure.
   let audioPackets = Promise.resolve();
   let audioError: unknown;
+  const nativeAudioTrace = createAudioPacketTrace();
+  const authoredAudioTrace = createAudioPacketTrace();
   const audio = new AudioSampleSource({
     codec: codecs[1],
     bitrate: localAudioBitrate,
     onEncodedPacket(packet, metadata) {
+      nativeAudioTrace.record(packet.timestamp, packet.duration);
       if (codecs[1] === "aac") {
         // AAC-LC access units contain 1024 PCM samples. Some WebKit backends
         // report discontinuous chunk timestamps for consecutive units. Keep
@@ -251,6 +267,7 @@ export async function encodeTimedLocal(
       }
       const duration = Math.min(packet.duration, total - packet.timestamp);
       if (duration <= 0) return;
+      authoredAudioTrace.record(packet.timestamp, duration);
       audioPackets = audioPackets
         .then(() =>
           audioTrack.add(
@@ -277,6 +294,7 @@ export async function encodeTimedLocal(
   let cancellation: Promise<void> | undefined;
   const abort = () => {
     activeInput?.dispose();
+    void storage?.stopWriting();
     cancellation ??= Promise.all([
       output.cancel().catch(() => {}),
       audioEncoder.cancel().catch(() => {}),
@@ -284,11 +302,11 @@ export async function encodeTimedLocal(
   };
   signal.addEventListener("abort", abort, { once: true });
   const writeAudio = async (sample: AudioSample) => {
-    const end =
-      Math.round(sample.timestamp * localAudioRate) + sample.numberOfFrames;
+    let end: number;
     let faded: AudioSample | undefined;
     try {
       stage = "audio-add";
+      end = advancePcmClock(audioWrittenEnd, totalSamples, sample.timestamp, sample.numberOfFrames, localAudioRate);
       const fade = job.audioFadeOutSeconds;
       if (fade && end / localAudioRate > total - fade) {
         const frames = sample.numberOfFrames;
@@ -350,7 +368,7 @@ export async function encodeTimedLocal(
           previous.width = previous.height = 0;
           pixelReadback = true;
           console.info("[AxFluxo] canvas capture switched to pixel readback", {
-            piece: pieceIndex + 1, frame, fps, bytes, chunks: chunks.length,
+            piece: pieceIndex + 1, frame, fps, bytes: bytesWritten(), chunks: chunks.length,
           });
           if (ctx.isContextLost?.()) throw Error("Canvas context lost");
           job.draw(ctx, media, seconds);
@@ -435,6 +453,8 @@ export async function encodeTimedLocal(
     }
     signal.throwIfAborted();
     stage = "finalize";
+    if (audioWrittenEnd !== totalSamples)
+      throw Error(`音声時刻の終端が指定区間に一致しません（${audioWrittenEnd}/${totalSamples} samples）。`);
     video.close();
     if (codecs[1] === "aac" || codecs[1] === "opus") {
       // Native AAC and Opus encoders may retain trailing input on flush. Feed a
@@ -462,14 +482,17 @@ export async function encodeTimedLocal(
     await output.finalize();
     if (videoError || encodedFrames.includes(0))
       throw Error("完成動画のフレーム時刻に欠落または重複があります。");
-    const blob = new Blob(chunks, { type: "video/mp4" });
+    const stored = await storage?.finish();
+    const blob = stored?.blob ?? new Blob(chunks, { type: "video/mp4" });
     chunks.length = 0;
     canvas.width = canvas.height = 0;
     stage = "validate";
     status("完成MP4の音声と映像を検査中…");
-    await validateLocalOutput(blob, signal, { duration: total });
+    await validateLocalOutput(blob, signal, { duration: total, videoFrameRate: fps });
+    handedOff = true;
     return {
       blob,
+      ...(stored && storage ? { opfs: stored.opfs, discard: storage.discard } : {}),
       filename: job.filename.replace(/\.(mp4|webm)$/i, "") + ".mp4",
       note: tailSeconds > 0
         ? `音声末尾の時刻差 ${(tailSeconds * 1000).toFixed(2)}ms を無音で補正（指定尺を維持）`
@@ -480,21 +503,31 @@ export async function encodeTimedLocal(
     const details = {
       stage, piece: pieceIndex + 1, pieces: pieces.length,
       frame, fps, seconds: frame / fps, audioCursor, audioWrittenEnd, totalSamples,
-      width: canvas.width, height: canvas.height, bytes,
+      audioCodec: codecs[1], initialAacSample, nextAacSample,
+      nativeAudio: nativeAudioTrace.snapshot(), authoredAudio: authoredAudioTrace.snapshot(),
+      width: canvas.width, height: canvas.height, bytes: bytesWritten(),
+      peakPendingWriteBytes: storage?.peakPendingBytes,
       chunks: chunks.length, pixelReadback,
       decoder: plans[pieceIndex]?.decoder ?? "streaming",
       frameAddMs: Math.round(frameAddMs), frameAddMaxMs: Math.round(frameAddMaxMs),
       elapsedMs: Math.round(performance.now() - started),
       visibility: document.visibilityState,
     };
-    console.error("[AxFluxo] timed export failed", details, error);
+    console.error("[AxFluxo] timed export failed", JSON.stringify(details), error);
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`${reason} [${stage}; piece ${pieceIndex + 1}/${pieces.length}; frame ${frame}; ${fps}fps; ${bytes} bytes; ${pixelReadback ? "pixels" : "canvas"}]`, { cause: error });
+    throw new Error(`${reason} [${stage}; piece ${pieceIndex + 1}/${pieces.length}; frame ${frame}; ${fps}fps; ${bytesWritten()} bytes; ${pixelReadback ? "pixels" : "canvas"}]`, { cause: error });
   } finally {
     signal.removeEventListener("abort", abort);
-    if (output.state !== "finalized") {
-      abort();
-      await cancellation;
+    if (storage) setEncodeReport({
+      state: "running", outputStorage: "OPFS",
+      peakPendingWriteBytes: storage.peakPendingBytes,
+    });
+    if (!handedOff) {
+      if (output.state !== "finalized") {
+        abort();
+        await cancellation;
+      }
+      await storage?.discard().catch(() => {});
     }
     chunks.length = 0;
     canvas.width = canvas.height = 0;
