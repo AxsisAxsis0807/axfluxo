@@ -147,6 +147,7 @@ if (!Number.isInteger(reservationCount) || reservationCount < 1 || reservationCo
 await mkdir("artifacts", { recursive: true });
 const downloadDir = await mkdtemp(join("artifacts", "benchmark-download-"));
 let peakRssKiB = 0;
+let latestRssKiB;
 let sampling = false;
 let busy = false;
 const cdp = await browser.newBrowserCDPSession();
@@ -162,6 +163,7 @@ const sampleRss = async () => {
         sum += Number(/VmRSS:\s+(\d+) kB/.exec(status)?.[1] ?? 0);
       } catch { /* A short-lived renderer may have exited. */ }
     }
+    latestRssKiB = sum;
     peakRssKiB = Math.max(peakRssKiB, sum);
   } finally { busy = false; }
 };
@@ -212,6 +214,7 @@ try {
       videoFrames: Number(video.nb_read_frames), audioCodec: audio.codec_name, tailRms });
   }
   const report = { ...result, peakBrowserProcessRssSumMiB: peakRssKiB / 1024,
+    ...(result.cancelAt && latestRssKiB !== undefined ? { postCancelBrowserProcessRssSumMiB: latestRssKiB / 1024 } : {}),
     outputs, measuredAt: new Date().toISOString(), browser: browser.version() };
   const routeLabel = process.env.AX_BENCHMARK_OUTPUT || cancelAt ? `${outputStorage}-` : "";
   const cancelLabel = cancelAt ? `-cancel-${cancelAt}` : "";
