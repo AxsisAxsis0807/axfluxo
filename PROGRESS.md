@@ -505,3 +505,46 @@
 - Pages requires explicit Supabase variables; existing live authentication check unchanged. DNS/configuration recovery remains unverified.
 - CI now gates high/critical production dependency advisories. Next.js upgrade pending registry-generated lockfile; no fabricated integrity values.
 - Native recorder precision, OPFS, physical iPhone, final audit and publication remain open. No validator or FNF-specific changes.
+
+## ALL VERSIONS 第1回 — OPFS 出力と予約復元（2026-12-26）
+
+- 対象は Draft PR #60 の `fix/av-followup-20261213`。作業開始時の GitHub PR HEAD と取得したブランチは `8968fe8820e239e7aefc21f9e5545dceb4e14b7a`。実装・検証コードの HEAD は `10169ca6baa8fc01b34d896772963f2e9a3ed458`（この記録は後続コミット）。
+- 実装ファイルは `src/services/video/{opfs-output,local-timed-encode,local-encode,local-encode-diagnostics,local-export-runtime,export-queue,recovery-store}.ts` と `src/features/video-common/ExportDock.tsx`。検証ファイルは `tests/video/opfs-output.test.ts`、`server/tests/browser/local-opfs-output.spec.ts`、`scripts/benchmark-all-versions.mjs`。依存関係とロックファイルは元の構成を使用。
+
+### 原因と実装
+
+- 旧経路では生成済み MP4 の Blob 断片を全尺分保持していた。完了時に結合した Blob を、検査後に IndexedDB の 4 MiB チャンクとして再読込・保存していた。復元もチャンク全体を読み込んで Blob を復元する。タイムスタンプ経路と MediaRecorder 経路の RAM 出力は従来どおり1件256 MiB。共有キューは12件、完成出力合計512 MiB、次の1件分の予約256 MiB。OPFS では現在のキュー残枠を1件の最大値として適用し、ブラウザーの実際のクォータ失敗も扱う。300秒はベンチマーク入力上限と一部テストの実行時間、クラウド側のURL／leaseに現れる。端末内タイムスタンプ経路の尺上限としては使っていない。休憩は処理尺600秒ごとに240秒。
+- Mediabunny **1.65.1** の配布型定義と `target.ts`・`output.ts`・`media-source.ts`・`isobmff-muxer.ts` を確認。通常の MP4 を `fastStart: false` のまま mux し、メディアデータをチャンクごとにフラッシュする。`StreamTargetChunk.position` を `FileSystemWritableFileStream.write` の位置指定に使い、mdat サイズの追記修正にも対応する。
+- `StreamTarget` の非チャンクモードは `writer.desiredSize` と `writer.ready` を各書き込み前に確認する。書き込み完了まで次の書き込みを待たせ、キュー投入から完了までのデータ量を16 MiBで制限・計測する。これは OPFS の書き込み先に渡されたデータの上限。ネイティブエンコーダー、muxer の作業データ、Canvas、入力素材は別途メモリを使う。`Output.finalize()` に続いて close 成功と OPFS File のサイズを確認し、同じ File を既存の映像・音声検証へ渡す。
+- `Output.cancel()` はターゲットを close するため、アプリ側で先にネイティブライターを abort し、進行中の処理が終わってからアプリ専用領域の一時ファイルを削除する。ファイル作成・書き込み・クォータ・close・finalize の失敗は出力失敗として通知する。対応 API がない場合や WebKit が OPFS ルートへのアクセスを拒む場合は RAM 経路を使う。ファイル作成や書き込みを開始した後の障害とクォータ超過はエラーとして扱う。既存の visibilitychange 中断、再読み込み時の予約再試行、IndexedDB lease を使う。
+- ファイルごとの UUID とページ寿命の共有 Web Lock で、生成・検証・保存待ち・再保存中の参照を保護する。検査後は既存 lease で完成行に OPFS の名前とサイズだけを保存する。従来の Blob・Blobメタデータ・チャンク形式の行も読み込む。保存確認後にキューから外したファイルは、別タブも含めファイルを参照するページが終了した後、次回の制作画面開始時に回収できる。掃除はアプリ専用ディレクトリ内の UUID 形式の MP4 に限り、排他 Web Lock と IndexedDB の最新参照を照合する。
+
+### 検証
+
+- 修正前の全 Vitest は528件合格・既存のクラウド派生生成 VFR ケース1件が20秒でタイムアウト。初回 OPFS 実装の全 Vitest は538件合格。既存テストの削除、スキップ、許容値緩和は行っていない。
+- Chromium 実ブラウザーで OPFSの保存・復元・複数タブ・孤立削除、ALL VERSIONS のレイアウト／V4、FNF SHOWCASE の既存動作を検証した（計7件合格）。
+- 初回の [iPhone preview ワークフロー](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/51881819422) で WebKit の既存 ALL VERSIONS 書き出し試験が1件失敗した。トレースに OPFS の作成失敗と掃除時の `UnknownError` があり、同ワークフローの修正前実行は成功していた。OPFS ルートにアクセスできない場合の RAM 互換経路を追加した。
+- 初回の [Native recorder precision audit](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/51881819402) の6件は MediaRecorder の尺とサンプル検証で失敗。修正前の同ワークフローも失敗しており、今回の対象はタイムスタンプ付き WebCodecs 出力。[Pages](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/51881819405) は本番 Supabase 設定の検査で停止。
+- 互換修正後の関連 Vitest は53件合格。型検査と lint も通過。Chromium の OPFS 復元・競合ケースを再実行し合格。[互換修正後の iPhone preview](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/51906627316) は WebKit／Chromium で8件合格し、以前失敗した ALL VERSIONS の書き出しと保存も確認した。WebKit での長尺 OPFS 経路と iPhone 実機は未確認。
+
+### Chromium 実測
+
+Chromium 156.0.8078.79（Linux）、既存ベンチマークの合成素材・3バージョン・1予約、1920×1080、60fps、48kHzステレオ、VP9/Opus。RAM は同じコード上の従来ストレージ経路、OPFS は書き込み経路のみ切替。尺、フレーム数と音声終端は既存のパケット検証に加えて ffprobe と FFmpeg で検査。生成時間はエンコード・mux・検査の完了まで。壁時計時間は同時実行の検証負荷に左右される。JS ヒープは100 ms間隔、RSS は CDP で取得できた複数プロセスの合計を250 ms間隔で観測した値。ストレージ使用は Chromium の origin 推定値。比較は出力生成時点の値で、RAM 経路の IndexedDB への永続化は含めていない。
+
+| 尺 | 経路 | 生成秒 | 出力バイト | 最大未処理バイト | JSヒープ最大バイト | RSS合計最大MiB | ストレージ使用バイト | 映像／音声秒・フレーム |
+| --: | --- | --: | --: | --: | --: | --: | --: | --- |
+| 60 | RAM | 56.08 | 4,285,143 | 未計測 | 48,130,861 | 805.5 | 0 | 60／60・3,600 |
+| 60 | OPFS | 121.48 | 4,285,143 | 96,562 | 41,195,469 | 801.3 | 4,285,563 | 60／60・3,600 |
+| 180 | RAM | 497.31 | 12,271,999 | 未計測 | 65,756,732 | 840.0 | 0 | 180／180・10,800 |
+| 180 | OPFS | 149.21 | 12,271,999 | 96,562 | 66,397,013 | 840.3 | 12,272,419 | 180／180・10,800 |
+| 300 | RAM | 173.95 | 20,258,819 | 未計測 | 91,827,912 | 843.8 | 0 | 300／300・18,000 |
+| 300 | OPFS | 217.82 | 20,258,819 | 138850 | 84,655,875 | 843.4 | 20,259,239 | 300／300・18,000 |
+
+- 完走した各出力の FFmpeg 全編復号は成功し、末尾の音声 RMS は0.54548。
+- 12秒素材を15%でキャンセル。RAM は23.2 ms、OPFS は66.9 msで実行枠を解放した。OPFS の最大未処理は51,037バイト。2秒後の RSS 合計は RAM 519.6 MiB／OPFS 521.8 MiB、JSヒープは29,997,555／29,127,227バイト。両経路とも一時ファイル0件。ストレージ推定は0／194バイト。
+
+### 残課題と第2回への引き継ぎ
+
+- iPhone Safari 実機の 1・3・5 分、長尺 AVC/AAC、端末のメモリ・空き容量とクォータ挙動、Files／写真アプリへの保存と再生、画面ロックからの復元は未確認。Cloud では Playwright WebKit 27.2 の配布先が HTTP 403 で取得できなかった。OPFS の FileSystemWritableFileStream と Web Locks の対応を端末の OS ごとに確認する。
+- 256 MiB 超の実素材と512 MiBに近い連続予約、保存確認後のファイル回収を実機で確認する。合成素材は出力ビットレートが低く、今回の長尺試験から高エントロピー素材のメモリや容量を推定できない。長時間・高解像度のメモリには、出力以外に Canvas やネイティブコーデックも含まれる。
+- 統合前に V4 の描画、縦型・個別横型の予約、FNF SHOWCASES を再確認する。Draft のまま第2回へ引き継ぐ。
