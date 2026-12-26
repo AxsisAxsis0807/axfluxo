@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 declare global {
   interface Window {
     opfsFixture: {
-      supported: boolean;
+      supported(): Promise<boolean>;
       create(): Promise<{ name: string; size: number } | null>;
       read(reference: { name: string; size: number }): Promise<number>;
       restore(): Promise<{ name: string; size: number }>;
@@ -33,8 +33,18 @@ test("keeps OPFS exports readable across tabs and reloads, then collects only un
         } from "./src/services/video/recovery-store";
         const signal = new AbortController().signal;
         window.opfsFixture = {
-          supported: !!(navigator.storage?.getDirectory && navigator.locks?.request &&
-            globalThis.FileSystemFileHandle?.prototype.createWritable),
+          async supported() {
+            if (!navigator.storage?.getDirectory || !navigator.locks?.request ||
+                !globalThis.FileSystemFileHandle?.prototype.createWritable) return false;
+            try {
+              await navigator.storage.getDirectory();
+              return true;
+            } catch (error) {
+              if (["UnknownError", "NotAllowedError", "SecurityError", "NotSupportedError"].includes(error.name))
+                return false;
+              throw error;
+            }
+          },
           async create() {
             const storage = await createOpfsOutput(signal, 1024 * 1024);
             if (!storage) return null;
@@ -90,7 +100,7 @@ test("keeps OPFS exports readable across tabs and reloads, then collects only un
     await tab.addScriptTag({ content: bundle.outputFiles[0].text });
   };
   await open(page);
-  const supported = await page.evaluate(() => window.opfsFixture.supported);
+  const supported = await page.evaluate(() => window.opfsFixture.supported());
   const reference = await page.evaluate(() => window.opfsFixture.create());
   if (!supported) {
     expect(reference).toBeNull();

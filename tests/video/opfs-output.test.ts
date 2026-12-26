@@ -262,6 +262,20 @@ it("removes an empty file on create failure and permits RAM when OPFS is unsuppo
   await expect(createOpfsOutput(signal, 1024)).resolves.toBeUndefined();
 });
 
+it.each(["UnknownError", "NotAllowedError", "SecurityError"])(
+  "falls back before generation if the origin cannot open its OPFS root (%s)",
+  async (name) => {
+    const { files } = mockStorage();
+    vi.spyOn(navigator.storage, "getDirectory").mockRejectedValue(
+      new DOMException("", name),
+    );
+    await expect(
+      createOpfsOutput(new AbortController().signal, 1024),
+    ).resolves.toBeUndefined();
+    expect(files.size).toBe(0);
+  },
+);
+
 it("restores a file reference after reload and only collects unpinned orphan outputs", async () => {
   vi.resetModules();
   vi.stubGlobal("indexedDB", new IDBFactory());

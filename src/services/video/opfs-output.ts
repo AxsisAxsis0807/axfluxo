@@ -13,8 +13,24 @@ async function directory(create = false) {
     !navigator.locks?.request
   )
     return;
+  let root: FileSystemDirectoryHandle;
   try {
-    const root = await navigator.storage.getDirectory();
+    root = await navigator.storage.getDirectory();
+  } catch (error) {
+    // WebKit can expose the API while denying the origin access to its root.
+    if (
+      error instanceof DOMException &&
+      [
+        "UnknownError",
+        "NotAllowedError",
+        "SecurityError",
+        "NotSupportedError",
+      ].includes(error.name)
+    )
+      return;
+    throw error;
+  }
+  try {
     return await root.getDirectoryHandle(directoryName, { create });
   } catch (error) {
     if (
