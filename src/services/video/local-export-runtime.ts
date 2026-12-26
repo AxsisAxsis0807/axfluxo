@@ -274,7 +274,6 @@ localExportQueue.subscribe(scheduleHeartbeat);
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", () => {
     pageHidden = true;
-    if (localExportQueue.isRunning()) localExportQueue.pause(true);
     clearTimeout(heartbeat);
     heartbeat = undefined;
   });
