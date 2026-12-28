@@ -14,7 +14,7 @@ test(`${duration}s timed export keeps the first and last audio samples (${forceO
       contents: `
         import { encodeLocal, usesTimedLocalEncoding } from "./src/services/video/local-encode";
         import { canEncodeAudio, canEncodeVideo } from "mediabunny";
-        window.exportOneSecond = async (forceOpus) => {
+        window.exportOneSecond = async (forceOpus, abortAt) => {
           const rate = 48000, seconds = ${duration}, samples = Math.round(seconds * rate), bytes = new ArrayBuffer(44 + samples * 4);
           const view = new DataView(bytes);
           const ascii = (at, value) => { for (let i = 0; i < value.length; i++) view.setUint8(at + i, value.charCodeAt(i)); };
@@ -36,6 +36,37 @@ test(`${duration}s timed export keeps the first and last audio samples (${forceO
             draw(ctx) { ctx.fillStyle = "#206080"; ctx.fillRect(0, 0, 320, 180); },
           };
           if (!usesTimedLocalEncoding(job)) return false;
+          if (abortAt) {
+            const controller = new AbortController();
+            const reason = Error("cancel-" + abortAt);
+            const countFiles = async () => {
+              try {
+                const root = await navigator.storage.getDirectory();
+                const dir = await root.getDirectoryHandle("axfluxo-video-outputs-v1");
+                let count = 0;
+                for await (const file of dir.values()) if (file.kind === "file") count++;
+                return count;
+              } catch (error) {
+                if (error.name === "NotFoundError") return 0;
+                if (["UnknownError", "NotAllowedError", "SecurityError", "NotSupportedError"].includes(error.name)) return null;
+                throw error;
+              }
+            };
+            const before = navigator.storage?.getDirectory ? await countFiles() : null;
+            if (abortAt === "video") job.draw = () => controller.abort(reason);
+            try {
+              await encodeLocal(job, undefined, controller.signal, false, { processing: 0 }, status => {
+                if ((abortAt === "audio" && status.startsWith("音声・映像の書き出し開始")) ||
+                    (abortAt === "mux" && status === "MP4を確定中…"))
+                  controller.abort(reason);
+              }, undefined, 64 * 1024 * 1024);
+              throw Error("Unexpected completed output");
+            } catch (error) {
+              if (error !== reason) throw error;
+              return { before, after: before === null ? null : await countFiles() };
+            }
+          }
+
           if (forceOpus) {
             const native = AudioEncoder.isConfigSupported;
             // Change only the test's AAC capability report, not the encoder
@@ -74,6 +105,14 @@ test(`${duration}s timed export keeps the first and last audio samples (${forceO
     forceOpus,
   );
   test.skip(!supported, forceOpus ? "Native VP9/Opus or required WebCodecs APIs unavailable." : "This browser lacks timed WebCodecs encoding.");
+  if (duration === 0.5) {
+    for (const stage of ["audio", "video", "mux"]) {
+      const counts = await page.evaluate(abortAt => (window as unknown as {
+        exportOneSecond(force: boolean, stage: string): Promise<{ before: number | null; after: number | null }>;
+      }).exportOneSecond(false, abortAt), stage);
+      expect(counts.after, stage).toBe(counts.before);
+    }
+  }
   const directory = await mkdtemp(join(tmpdir(), "ax-opus-tail-"));
   try {
     const path = join(directory, "one-second.mp4");
