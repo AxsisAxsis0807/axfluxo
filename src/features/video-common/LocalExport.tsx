@@ -38,7 +38,7 @@ export function LocalExport({
     try {
       // The legacy recorder needs activation during the tap, before preparation.
       const supportedRecorder = !!recorderType();
-      if (!preciseMp4 && supportedRecorder)
+      if (supportedRecorder)
         void allowExportAudio().catch(() => {
           if (preparingReservation)
             setStatus("下部の詳細から音声処理を許可してください。");
