@@ -5,8 +5,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-for (const forceOpus of [false, true]) {
-test(`one-second timed export keeps the first and last audio samples (${forceOpus ? "forced VP9/Opus fallback" : "default codec selection"})`, async ({ page }, testInfo) => {
+for (const [duration, forceOpus] of [[0.5, false], [1, false], [1.5, false], [3, false], [10, false], [30, false], [1, true]] as const) {
+test(`${duration}s timed export keeps the first and last audio samples (${forceOpus ? "forced VP9/Opus fallback" : "default codec selection"})`, async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   const { outputFiles: [bundle] } = await build({
     stdin: {
@@ -15,22 +15,24 @@ test(`one-second timed export keeps the first and last audio samples (${forceOpu
         import { encodeLocal, usesTimedLocalEncoding } from "./src/services/video/local-encode";
         import { canEncodeAudio, canEncodeVideo } from "mediabunny";
         window.exportOneSecond = async (forceOpus) => {
-          const rate = 48000, samples = rate, bytes = new ArrayBuffer(44 + samples * 2);
+          const rate = 48000, seconds = ${duration}, samples = Math.round(seconds * rate), bytes = new ArrayBuffer(44 + samples * 4);
           const view = new DataView(bytes);
           const ascii = (at, value) => { for (let i = 0; i < value.length; i++) view.setUint8(at + i, value.charCodeAt(i)); };
           ascii(0, "RIFF"); view.setUint32(4, bytes.byteLength - 8, true);
           ascii(8, "WAVE"); ascii(12, "fmt "); view.setUint32(16, 16, true);
-          view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-          view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true);
-          view.setUint16(32, 2, true); view.setUint16(34, 16, true);
-          ascii(36, "data"); view.setUint32(40, samples * 2, true);
-          for (let i = 0; i < samples; i++)
-            view.setInt16(44 + i * 2, Math.round(20000 * Math.sin(2 * Math.PI * 660 * i / rate)), true);
+          view.setUint16(20, 1, true); view.setUint16(22, 2, true);
+          view.setUint32(24, rate, true); view.setUint32(28, rate * 4, true);
+          view.setUint16(32, 4, true); view.setUint16(34, 16, true);
+          ascii(36, "data"); view.setUint32(40, samples * 4, true);
+          for (let i = 0; i < samples; i++) {
+            view.setInt16(44 + i * 4, Math.round(20000 * Math.sin(2 * Math.PI * (i < 4800 ? 880 : 660) * i / rate)), true);
+            view.setInt16(46 + i * 4, Math.round(20000 * Math.sin(2 * Math.PI * (i < 4800 ? 1100 : 440) * i / rate)), true);
+          }
           const file = new File([bytes], "tone.wav", { type: "audio/wav" });
           const job = {
             filename: "one-second.mp4", timestamped: true, requireTimedMp4: true,
             width: 320, height: 180,
-            pieces: [{ file, start: 0, end: 1, sourceDuration: 1, url: async () => "" }],
+            pieces: [{ file, start: 0, end: seconds, sourceDuration: seconds, url: async () => "" }],
             draw(ctx) { ctx.fillStyle = "#206080"; ctx.fillRect(0, 0, 320, 180); },
           };
           if (!usesTimedLocalEncoding(job)) return false;
@@ -44,7 +46,7 @@ test(`one-second timed export keeps the first and last audio samples (${forceOpu
               if (!(await canEncodeAudio("opus", { sampleRate: 48000, numberOfChannels: 2, bitrate: 320000 })) ||
                   !(await canEncodeVideo("vp9", { width: 320, height: 180, frameRate: 60, bitrate: 8000000, latencyMode: "quality" }))) return false;
               const result = await encodeLocal(job, undefined, new AbortController().signal,
-                false, { processing: 0 }, () => {});
+                false, { processing: 0 }, () => {}, undefined, 64 * 1024 * 1024);
               document.querySelector("a").href = URL.createObjectURL(result.blob);
               return true;
             } finally {
@@ -52,7 +54,7 @@ test(`one-second timed export keeps the first and last audio samples (${forceOpu
             }
           }
           const result = await encodeLocal(job, undefined, new AbortController().signal,
-            false, { processing: 0 }, () => {});
+            false, { processing: 0 }, () => {}, undefined, 64 * 1024 * 1024);
           document.querySelector("a").href = URL.createObjectURL(result.blob);
           return true;
         };
@@ -83,38 +85,57 @@ test(`one-second timed export keeps the first and last audio samples (${forceOpu
     const probe = JSON.parse(execFileSync("ffprobe", [
       "-v", "error", "-show_streams", "-count_frames", "-of", "json", path,
     ], { encoding: "utf8" })) as {
-      streams: { codec_type: string; codec_name: string; duration: string; nb_read_frames?: string }[];
+      streams: { codec_type: string; codec_name: string; duration: string; nb_read_frames?: string; channels?: number; sample_rate?: string }[];
     };
     const video = probe.streams.find((stream) => stream.codec_type === "video");
     const audio = probe.streams.find((stream) => stream.codec_type === "audio");
     const pair = [video?.codec_name, audio?.codec_name].join("/");
     if (forceOpus) expect(pair).toBe("vp9/opus");
     else expect(["h264/aac", "vp9/opus"]).toContain(pair);
-    expect(Number(video?.duration)).toBeCloseTo(1, 4);
-    expect(Number(video?.nb_read_frames)).toBe(60);
-    expect(Number(audio?.duration)).toBeCloseTo(1, 4);
+    expect(Number(video?.duration)).toBeCloseTo(duration, 4);
+    expect(Number(video?.nb_read_frames)).toBe(Math.ceil(duration * 60));
+    expect(Number(audio?.duration)).toBeCloseTo(duration, 4);
     const pcm = execFileSync("ffmpeg", [
-      "-v", "error", "-xerror", "-i", path, "-vn", "-ac", "1", "-ar", "48000",
+      "-v", "error", "-xerror", "-i", path, "-map", "0:a:0",
       "-f", "f32le", "pipe:1",
-    ]);
-    expect(pcm.byteLength).toBeGreaterThanOrEqual(48000 * 4);
-    const rms = (start: number, end = start + 960) => {
-      let sum = 0;
-      for (let i = start; i < end; i++) sum += pcm.readFloatLE(i * 4) ** 2;
-      return Math.sqrt(sum / (end - start));
-    };
-    const lateRms = rms(47424, 47856); // 0.988–0.997s, past the old 0.987s end
-    const evidence = { pair, streams: probe.streams, decodedSamples: pcm.byteLength / 4,
-      firstRms: rms(0), last20msRms: rms(48000 - 960), lateRms };
+    ], { maxBuffer: 16 * 1024 * 1024 });
+    expect(audio?.channels).toBe(2);
+    expect(audio?.sample_rate).toBe("48000");
+    const samples = Math.round(duration * 48000);
+    expect(pcm.byteLength / 8).toBeGreaterThanOrEqual(samples);
+    function magnitude(channel: number, first: number, frequency: number) {
+      let cos = 0, sin = 0;
+      for (let index = 0; index < 960; index++) {
+        const value = pcm.readFloatLE((first + index) * 8 + channel * 4);
+        const phase = 2 * Math.PI * frequency * index / 48000;
+        cos += value * Math.cos(phase);
+        sin += value * Math.sin(phase);
+      }
+      return Math.hypot(cos, sin) / 960;
+    }
+    function rms(first: number, end: number) {
+      let power = 0;
+      for (let index = first; index < end; index++) {
+        power += pcm.readFloatLE(index * 8) ** 2;
+      }
+      return Math.sqrt(power / (end - first));
+    }
+    expect(rms(0, 960)).toBeGreaterThan(0.05);
+    expect(rms(samples - 960, samples)).toBeGreaterThan(0.05);
+    expect(rms(samples - 576, samples - 144)).toBeGreaterThan(0.05);
+    const evidence = { pair, streams: probe.streams, decodedSamples: pcm.byteLength / 8,
+      onset: [magnitude(0, 0, 880), magnitude(1, 0, 1100)],
+      late: [magnitude(0, samples - 1152, 660), magnitude(1, samples - 1152, 440)] };
     // Print the same values that are attached, so a list-reporter log keeps them.
     console.log(`OPUS_TAIL_EVIDENCE ${JSON.stringify(evidence)}`);
     await testInfo.attach("codec-and-tail-evidence", {
       body: JSON.stringify(evidence, null, 2),
       contentType: "application/json",
     });
-    expect(rms(0)).toBeGreaterThan(0.05);
-    expect(rms(48000 - 960)).toBeGreaterThan(0.05);
-    expect(lateRms).toBeGreaterThan(0.05);
+    for (const value of [...evidence.onset, ...evidence.late])
+      expect(value).toBeGreaterThan(0.1);
+    expect(evidence.onset[0]).toBeGreaterThan(3 * magnitude(0, 0, 1100));
+    expect(evidence.onset[1]).toBeGreaterThan(3 * magnitude(1, 0, 880));
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
