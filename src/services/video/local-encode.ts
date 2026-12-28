@@ -76,7 +76,7 @@ export function imageForEncode(url: string, signal?: AbortSignal): Promise<HTMLI
   });
 }
 export const TIMED_MP4_UNAVAILABLE =
-  "このブラウザーでは曲紹介動画の1080p・60fps MP4書き出しに必要なWebCodecsを利用できません。";
+  "このブラウザーでは精密な60fps MP4書き出しに必要なWebCodecsまたはWeb Audioを利用できません。";
 
 export function usesTimedLocalEncoding(job: LocalEncodeJob) {
   return (
@@ -220,8 +220,8 @@ export async function encodeLocal(
   const timed = usesTimedLocalEncoding(job);
   if (job.timestamped)
     setEncodeReport({
-      route: timed ? "WebCodecs" : "MediaRecorder",
-      format: timed ? undefined : (recorderType() ?? undefined),
+      route: timed || job.requireTimedMp4 ? "WebCodecs" : "MediaRecorder",
+      format: timed || job.requireTimedMp4 ? undefined : (recorderType() ?? undefined),
       state: "running",
     });
   try {

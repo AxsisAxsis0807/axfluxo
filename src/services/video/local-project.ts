@@ -229,6 +229,7 @@ async function createLocalJobs(
       filename: "All Versions.mp4",
       gapBetweenPiecesSeconds: ALL_VERSIONS_FILE_GAP_SECONDS,
       timestamped: true,
+      requireTimedMp4: true,
       width: 1920,
       height: 1080,
       pieces: sources.map((s) => ({

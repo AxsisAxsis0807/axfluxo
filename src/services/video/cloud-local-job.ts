@@ -49,7 +49,7 @@ export function restoreCloudLocalJob(value: CloudLocalRecipe): RecoverableLocalJ
   const common = { cloudRecovery: recipe, needsCloudRebuild: true, draw: fail };
   if (recipe.kind === "all-versions") {
     const height = recipe.project.design.height;
-    return { ...common, filename: "All Versions.mp4", timestamped: true, width: height * 16 / 9, height,
+    return { ...common, filename: "All Versions.mp4", timestamped: true, requireTimedMp4: true, width: height * 16 / 9, height,
       pieces: recipe.project.document!.clips.map(c => piece(c.interval.startUs, c.interval.endUs)) };
   }
   const range = recipe.snapshot.ranges[recipe.index];
@@ -144,6 +144,7 @@ export async function buildCloudLocalJobs(value: CloudLocalRecipe, injected?: Au
         cloudRecovery: recipe,
         filename: "All Versions.mp4",
         timestamped: true,
+        requireTimedMp4: true,
         width,
         height,
         pieces: project.document.clips.map((c) => ({

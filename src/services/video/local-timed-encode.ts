@@ -21,7 +21,7 @@ import { audioFadeGain, type LocalEncodeJob } from "./local-encode";
 import { inspectTimedAudio, localAudioRate, timedAudio, type AudioIntervalPlan } from "./local-timed-audio";
 import { setEncodeReport } from "./local-encode-diagnostics";
 import { aacPacketStartSample, localAudioBitrate } from "./local-timed-aac";
-import { opusPacketSamples } from "./local-timed-opus";
+import { opusPacketSamples, opusPreSkip } from "./local-timed-opus";
 import { validateLocalOutput } from "./local-output";
 import { advancePcmClock, createAudioPacketTrace } from "./local-audio-clock";
 import { createOpfsOutput } from "./opfs-output";
@@ -77,17 +77,18 @@ export async function encodeTimedLocal(
     throw Error("音源間の無音秒数が不正です。");
 
   let elapsed = 0;
+  const gapSamples = Math.round(gap * localAudioRate);
   const pieces = job.pieces.map((piece, index) => {
-    if (index) elapsed += gap;
-    const startSample = Math.round(elapsed * localAudioRate);
+    const offset = index * gapSamples;
+    const startSample = Math.round(elapsed * localAudioRate) + offset;
     elapsed += piece.end - piece.start;
-    const endSample = Math.round(elapsed * localAudioRate);
+    const endSample = Math.round(elapsed * localAudioRate) + offset;
     return { ...piece, startSample, endSample };
   });
-  const totalSamples = Math.round(elapsed * localAudioRate);
+  const totalSamples = pieces.at(-1)?.endSample ?? 0;
   const total = totalSamples / localAudioRate;
   if (
-    !Number.isFinite(total) ||
+    !Number.isSafeInteger(totalSamples) ||
     total <= 0 ||
     pieces.some((p) => p.endSample <= p.startSample)
   )
@@ -257,7 +258,11 @@ export async function encodeTimedLocal(
         // WebKit can repeat its final chunk timestamp while draining Opus.
         // Advance by encoded samples instead of muxing several packets at the
         // same time, which gives all but one a zero MP4 duration.
-        const first = nextOpusSample ?? Math.round(packet.timestamp * localAudioRate);
+        // Anchor the first packet to the actual decoder pre-skip, not
+        // WebCodecs' first reported timestamp. Mediabunny's MP4 dOps
+        // defaults to 312 samples if the encoder omits OpusHead.
+        const description = metadata?.decoderConfig?.description;
+        const first = nextOpusSample ?? -(description ? opusPreSkip(description) : 312);
         const samples = opusPacketSamples(packet.data);
         nextOpusSample = first + samples;
         packet = packet.clone({

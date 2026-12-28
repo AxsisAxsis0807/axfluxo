@@ -64,7 +64,7 @@ export async function validateLocalOutput(
         await validateRecorderFrames(videoPackets, signal);
 
       let expectedEnd: number | undefined;
-      const checkOpusSamples = timing.legacyRecorder && await audio.getCodec() === "opus";
+      const checkOpusSamples = await audio.getCodec() === "opus";
       let encodedOpusSamples = 0;
       const packets = new EncodedPacketSink(audio);
       for await (const packet of packets.packets(undefined, undefined, {
@@ -90,7 +90,7 @@ export async function validateLocalOutput(
         expectedEnd = packet.timestamp + packet.duration;
         if (checkOpusSamples) encodedOpusSamples += opusPacketSamples(packet.data);
       }
-      // Recorder timestamps can claim more audio than the packets can decode.
+      // Container timestamps can claim more audio than the packets can decode.
       if (checkOpusSamples) {
         // A decoder discards pre-skip even when the muxed timeline starts at 0.
         const preSkip = opusPreSkip((await audio.getDecoderConfig())?.description);
