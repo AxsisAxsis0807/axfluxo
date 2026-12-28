@@ -26,7 +26,15 @@ for (const duration of [0.5, 1, 1.5, 3, 10, 30]) {
           v.setInt16(44+i*4,value,true); v.setInt16(46+i*4,value,true);
         }
         window.VideoEncoder=undefined;
-        const events=[];
+        const events=[], rawChunks=[];
+        const play=HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play=function(...args) {
+          events.push({event:"play-call",at:performance.now(),time:this.currentTime});
+          return play.apply(this,args).then(value=>{
+            events.push({event:"play-resolved",at:performance.now(),time:this.currentTime});
+            return value;
+          });
+        };
         for(const event of ["playing","pause","seeking","seeked"]) document.addEventListener(event,e=>{
           if(e.target instanceof HTMLMediaElement) events.push({event,at:performance.now(),time:e.target.currentTime});
         },true);
@@ -34,6 +42,7 @@ for (const duration of [0.5, 1, 1.5, 3, 10, 30]) {
           const start=MediaRecorder.prototype.start;
           MediaRecorder.prototype.start=function(...args){
             events.push({event:"start-call",at:performance.now()});
+            this.addEventListener("dataavailable",e=>{if(e.data.size) rawChunks.push(e.data);});
             for(const event of ["start","pause","resume","stop","error"]) this.addEventListener(event,()=>events.push({event:"recorder-"+event,at:performance.now()}));
             return start.apply(this,args);
           };
@@ -49,7 +58,10 @@ for (const duration of [0.5, 1, 1.5, 3, 10, 30]) {
               draw:(ctx,media,time)=>{ctx.fillStyle="#405080";ctx.fillRect(0,0,320,180);ctx.fillStyle="white";ctx.fillRect(0,0,Math.max(1,time*10),10);}
             },audio,AbortSignal.timeout(70000),false,{processing:0},()=>{});
             window.outcome={ok:true,bytes:[...new Uint8Array(await result.blob.arrayBuffer())],events};
-          } catch(error){window.outcome={ok:false,error:String(error),events};}
+          } catch(error){
+            window.rawRecording = new Blob(rawChunks);
+            window.outcome={ok:false,error:String(error),events};
+          }
           finally{URL.revokeObjectURL(url);await audio.close();}
         };
       ` }, bundle: true, write: false, platform: "browser",
@@ -62,6 +74,39 @@ for (const duration of [0.5, 1, 1.5, 3, 10, 30]) {
     await page.waitForFunction(() => !!(window as unknown as {outcome?:unknown}).outcome, undefined, {timeout:80_000});
     const outcome = await page.evaluate(() => (window as unknown as {outcome:{ok:boolean;bytes?:number[];error?:string;events:unknown[]}}).outcome);
     await info.attach("native-recorder-events",{body:JSON.stringify({duration,ok:outcome.ok,error:outcome.error,events:outcome.events},null,2),contentType:"application/json"});
+    if (!outcome.ok) {
+      const raw = await page.evaluate(async () => {
+        const blob = (window as unknown as { rawRecording?: Blob }).rawRecording;
+        return blob?.size ? Array.from(new Uint8Array(await blob.arrayBuffer())) : [];
+      });
+      if (raw.length) {
+        const folder = await mkdtemp(join(tmpdir(), "native-rejected-"));
+        try {
+          const file = join(folder, "rejected-recording");
+          await writeFile(file, Buffer.from(raw));
+          const packetInfo = execFileSync("ffprobe", [
+            "-v", "error", "-show_streams", "-show_packets", "-of", "json", file,
+          ]);
+          const pcm = execFileSync("ffmpeg", [
+            "-v", "error", "-i", file, "-vn", "-f", "f32le", "pipe:1",
+          ], { maxBuffer: 16 * 1024 * 1024 });
+          const probe = JSON.parse(packetInfo.toString());
+          const audio = probe.streams.find((stream: { codec_type: string }) => stream.codec_type === "audio");
+          const samples = pcm.length / (4 * audio.channels);
+          await info.attach("rejected-packets", { body: packetInfo, contentType: "application/json" });
+          console.log("NATIVE_REJECTED", JSON.stringify({
+            duration, samples, rate: audio.sample_rate, codec: audio.codec_name,
+            initialPadding: audio.initial_padding,
+            streams: probe.streams.map((stream: { duration?: string; nb_frames?: string }) =>
+              ({ duration: stream.duration, frames: stream.nb_frames })), events: outcome.events,
+          }));
+        } catch (error) {
+          await info.attach("rejected-recording-probe-error", { body: String(error), contentType: "text/plain" });
+        } finally {
+          await rm(folder, { recursive: true, force: true });
+        }
+      }
+    }
     expect(outcome.ok,outcome.error).toBe(true);
     const dir=await mkdtemp(join(tmpdir(),"native-recorder-"));
     try {
