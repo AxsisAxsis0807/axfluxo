@@ -805,6 +805,7 @@ export default function LocalVideoTool({
       )}
       <p role="status">{localProjectIssue(projectData())}</p>
       <LocalExport
+        preciseMp4={!fnf}
         prepare={() => prepare()}
         disabled={loading}
         rest={rest}

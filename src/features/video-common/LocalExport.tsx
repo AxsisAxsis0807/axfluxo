@@ -14,11 +14,13 @@ import {
 export function LocalExport({
   prepare,
   disabled,
+  preciseMp4 = false,
   rest: savedRest,
   onRestChange,
 }: {
   prepare: () => Promise<RecoverableLocalJob[]>;
   disabled: boolean;
+  preciseMp4?: boolean;
   rest?: boolean;
   onRestChange?: (rest: boolean) => void;
 }) {
@@ -36,7 +38,7 @@ export function LocalExport({
     try {
       // The legacy recorder needs activation during the tap, before preparation.
       const supportedRecorder = !!recorderType();
-      if (supportedRecorder)
+      if (!preciseMp4 && supportedRecorder)
         void allowExportAudio().catch(() => {
           if (preparingReservation)
             setStatus("下部の詳細から音声処理を許可してください。");
@@ -71,7 +73,8 @@ export function LocalExport({
     <section aria-label="端末内書き出し">
       <h2>端末内エンコード（標準）</h2>
       <p>
-        予約した設定で1件ずつ自動処理します。編集中の変更は既存の予約に反映されません。書き出しは再生時間程度かかります。対応端末ではMP4、その他はWebMで保存します。
+        予約した設定で1件ずつ自動処理します。編集中の変更は既存の予約に反映されません。書き出し時間は端末と素材によって異なります。
+        {preciseMp4 ? "対応ブラウザーで60fpsのMP4を保存できます。" : "対応端末ではMP4、その他はWebMで保存します。"}
       </p>
       <label>
         <input
