@@ -548,3 +548,41 @@ Chromium 156.0.8078.79（Linux）、既存ベンチマークの合成素材・3�
 - iPhone Safari 実機の 1・3・5 分、長尺 AVC/AAC、端末のメモリ・空き容量とクォータ挙動、Files／写真アプリへの保存と再生、画面ロックからの復元は未確認。Cloud では Playwright WebKit 27.2 の配布先が HTTP 403 で取得できなかった。OPFS の FileSystemWritableFileStream と Web Locks の対応を端末の OS ごとに確認する。
 - 256 MiB 超の実素材と512 MiBに近い連続予約、保存確認後のファイル回収を実機で確認する。合成素材は出力ビットレートが低く、今回の長尺試験から高エントロピー素材のメモリや容量を推定できない。長時間・高解像度のメモリには、出力以外に Canvas やネイティブコーデックも含まれる。
 - 統合前に V4 の描画、縦型・個別横型の予約、FNF SHOWCASES を再確認する。Draft のまま第2回へ引き継ぐ。
+
+## ALL VERSIONS 第2回 — 精密エンコードと音声欠損（2026-12-28）
+
+- Draft PR #60 の開始 HEAD は `f920298882d8a0dc52e5f10fd264d896d154997b`。実装・検証コードの終了 HEAD は `71321325815df0560a21373664337f4536cc0d67`（この記録は後続コミット）。Mediabunny は 1.65.1、追加依存なし。
+- 変更範囲は `src/services/video/{all-versions-short,cloud-local-job,local-project,local-encode,local-output,local-timed-encode}.ts`、`src/features/{video-common/LocalExport,all-versions/AllVersionsEditor,developer/LocalVideoTool}.tsx`、`server/tests/browser/{all-versions-opus-tail,local-timed-encode,native-recorder-precision}.spec.ts`。
+
+### 再現と原因
+
+Chromium で強制 MediaRecorder の監査を修正前と診断追加後に実行し、両方で0.5・1・1.5・3・10・30秒の6件が失敗した。下表は診断追加後の別実行で、既存の検証が拒否した生録画を FFprobe と FFmpeg で調べた値。PCM はチャンネルあたりのサンプル数。Opus pre-skip は全件3,840サンプル。
+
+| 指定秒 | 映像秒 | 音声秒 | 復号 PCM サンプル | start 呼出→イベント ms | play 完了→start イベント ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.5 | 0.589233 | 0.510021 | 19,200 | 105.1 | 103.4 |
+| 1 | 1.156733 | 1.031250 | 42,240 | 88.1 | 77.2 |
+| 1.5 | 1.584100 | 1.517167 | 68,160 | 77.3 | 74.6 |
+| 3 | 3.617033 | 3.530292 | 140,160 | 170.3 | 162.7 |
+| 10 | 10.612600 | 10.490187 | 474,240 | 77.6 | 75.5 |
+| 30 | 33.299400 | 33.214062 | 1,433,280 | 53.6 | 47.5 |
+
+- 再生 promise が録画開始イベントより先に完了し、コンテナの尺と実際のPCMサンプル数にも差があった。複数曲の既存経路は `playForEncode` の後で recorder の resume を待つ構造で、録画が再開する前に素材時計が進み得る。単曲の再現だけで各曲の欠損量は特定できない。休憩をまたぐ連続収録と native AVC/AAC の遅延は今回のローカル録画監査では未計測。映像・音声の全パケットと再生・録画の時刻は監査アーティファクトに添付する。JSON出力の再実行では同順の映像パケット数は28／60／91／183／615／1834、最終PTSは0.495700／0.994067／1.482500／2.971100／9.972733／29.969833秒で、規定の60fpsグリッドを保証できない。
+
+### 修正
+
+- 修正前はフル動画と旧形式ショートが `timestamped: true` のみで、WebCodecs API が欠けると MediaRecorder に入った。修正後は `requireTimedMp4: true` をそれらの作成・復元とクラウド素材の端末内ジョブに設定。V4 の縦型・個別横型は既存の必須設定を使用。実行時に必要 API と対象寸法・60fps・ビットレートで AVC/AAC、次いで VP9/Opus の対応を照会し、両組が使えなければ完成ファイルを公開せずにエラーを伝える。Web Audio のジェスチャー処理と `awaitPlayback` の所有権・中断対策は FNF の経路で引き続き使用。
+- Mediabunny Input と既存 `timedAudio` から48kHzステレオのPCMを逐次供給し、AudioSampleSource、EncodedAudioPacketSource、VideoSampleSource、Output で多重化する。曲間は各回48kHzの整数サンプル数に変換し、素材の丸めと分離した。Opus は最初のネイティブ PTS を基準にしていた箇所を OpusHead の pre-skip に変更。ヘッダーなしの場合は Mediabunny の dOps と同じ312サンプルを使用する。以降のパケット長は TOC を使用。生成時の Opus サンプル数検査を精密経路にも適用し、AAC のステレオ・インパルス較正、1msの尺検査、全フレームグリッド検査を維持した。欠損を補う処理は追加していない。証明済み素材EOFの既存有界補正は別処理として維持。
+- 第1回の StreamTarget、OPFS 所有権、保存・予約復元、RAM 256MiB上限を使用。FNF のレシピと legacy recorder の生成経路を維持。
+- 1.65.1 の型定義と実装で CustomVideoEncoder／CustomAudioEncoder／registerEncoder および EncodedVideoPacketSource の契約を確認。登録 API は欠けたコーデックの実装を提供するものではない。MediaRecorder映像専用の再多重化は欠落フレームを修復できず、60fpsを実証できていないため見送った。WASM と外部エンコーダーは 1080p60・iPhone の負荷と互換性を実証できておらず採用していない。
+
+### 検証と引き継ぎ
+
+- 型検査と lint は通過。全 Vitest 541件、関連 Vitest 66件が合格。別々の出力先で Chromium の最終回帰11件が合格。初回の並行ブラウザー実行で共有トレースディレクトリに ENOENT が出たため出力先を分離して再実行した。
+- Chromium の VP9/Opus は0.5・1・1.5・3・10・30秒で、冒頭の左右880／1100Hzと、終端の左右660／440Hzを復号PCMから検出した。各尺は30／60／90／180／600／1800フレーム。pre-skip は312サンプル。ローカル FFmpeg が返した PCM は各指定尺より648サンプル多く、コンテナ上の提示尺は指定尺と一致した。2曲・4曲を曲間0秒と1秒で生成し、32／44.1／48kHzのトリミング素材、各境界前後の周波数、フェード、全映像PTS、音声パケット連続性を確認した。
+- Chromium で音声区間処理、描画、MP4確定への進入時に中断し、OPFS ファイル数が中断前の値に戻ることを確認。書き込み・finalize失敗、保存、再読み込み、複数タブは第1回のテストを再実行した。
+- Chromium の音声EOF監査の単体ケースで112.128秒 MP3 の出力を確認。4本の長尺 MP3 と指定曲間、4本連結の連続書き出しと Canvas 障害復帰も確認した。
+- 監査の [CI](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52202465999)、[音声EOF](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52202466017)、[Native recorder](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52202465998)、[iPhone preview](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52202466018)。
+- GitHub Actions の iPhone preview は WebKit／Chromium で10件合格。音声EOF監査はコード・Vitest・両ブラウザーのコーデック／末尾マーカー工程が通過し、反復工程は記録時点で実行中。Native recorder は6件失敗・6件は既存のネイティブ機能非対応条件でスキップ。全CIのブラウザー工程は記録時点で実行中。Pages は今回の実行でも本番 Supabase 設定の検査で停止。ローカル Chromium は AAC 非対応で、WebKit の実機と WebKit 上の OPFS 長尺は未確認。
+- 精密 API／コーデックのない環境で ALL VERSIONS の従来互換書き出しは安全停止する。Native recorder の6件は未解決で、互換範囲をさらに広げる場合は、同精度を満たす代替とユーザー承認が必要。端末の Safari バージョンだけでは可否を保証できない。
+- 第3回へ iPhone Safari 実機の1080p60 AVC/AAC・Files／写真保存、WebKit 長尺 OPFS、256MiB超と512MiB近傍の予約、保存後の回収、Supabase Pages 設定、独立10周監査を引き継ぐ。
