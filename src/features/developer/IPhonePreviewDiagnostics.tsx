@@ -1,9 +1,14 @@
 "use client";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   getEncodeReport,
   subscribeEncodeReport,
 } from "../../services/video/local-encode-diagnostics";
+import {
+  getRecoveryError,
+  localExportQueue,
+  subscribeRecovery,
+} from "../../services/video/local-export-runtime";
 import { recorderType } from "../../services/video/local-encode";
 
 function browserDescription() {
@@ -25,6 +30,52 @@ export default function IPhonePreviewDiagnostics() {
   );
   const [open, setOpen] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
+  const [capabilities, setCapabilities] = useState<object | null>(null);
+  const { entries } = useSyncExternalStore(
+    localExportQueue.subscribe,
+    localExportQueue.getSnapshot,
+    localExportQueue.getSnapshot,
+  );
+  const recoveryError = useSyncExternalStore(
+    subscribeRecovery,
+    getRecoveryError,
+    () => "",
+  );
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void (async () => {
+      const { probeTimedCodecPair } =
+        await import("../../services/video/local-timed-encode");
+      const profiles = await Promise.all(
+        [
+          [1920, 1080],
+          [1080, 1920],
+        ].map(async ([width, height]) => ({
+          width,
+          height,
+          fps: 60,
+          videoBitrate: 8000000,
+          audioRate: 48000,
+          channels: 2,
+          audioBitrate: 320000,
+          avcAac: await probeTimedCodecPair(width, height, "avc", "aac"),
+          vp9Opus: await probeTimedCodecPair(width, height, "vp9", "opus"),
+        })),
+      );
+      const opfsRoot =
+        (await navigator.storage?.getDirectory?.().then(
+          () => true,
+          () => false,
+        )) ?? false;
+      if (active) setCapabilities({ profiles, opfsRoot });
+    })().catch(() => {
+      if (active) setCapabilities({ probeFailed: true });
+    });
+    return () => {
+      active = false;
+    };
+  }, [open]);
   const info = open
     ? JSON.stringify(
         {
@@ -32,6 +83,20 @@ export default function IPhonePreviewDiagnostics() {
           secureContext: window.isSecureContext,
           videoEncoder: typeof VideoEncoder !== "undefined",
           audioEncoder: typeof AudioEncoder !== "undefined",
+          videoDecoder: typeof VideoDecoder !== "undefined",
+          videoFrame: typeof VideoFrame !== "undefined",
+          writableFileStream:
+            typeof FileSystemFileHandle !== "undefined" &&
+            !!FileSystemFileHandle.prototype.createWritable,
+          webLocks: !!navigator.locks?.request,
+          indexedDb: typeof indexedDB !== "undefined",
+          capabilities,
+          queue: {
+            completed: entries.filter((entry) => entry.state === "completed")
+              .length,
+            opfs: entries.filter((entry) => entry.result?.opfs).length,
+            recoveryError: Boolean(recoveryError),
+          },
           audioDecoder: typeof AudioDecoder !== "undefined",
           offlineAudioContext: typeof OfflineAudioContext !== "undefined",
           mediaRecorder: recorderType(),

@@ -31,6 +31,16 @@ const samplesPerFrame = localAudioRate / fps;
 const videoBitrate = 8_000_000;
 const maxBytes = 256 * 1024 * 1024;
 
+export async function probeTimedCodecPair(
+  width: number, height: number, video: "avc" | "vp9", audio: "aac" | "opus",
+) {
+  const support = await Promise.all([
+    canEncodeVideo(video, { width, height, frameRate: fps, bitrate: videoBitrate, latencyMode: "quality" }),
+    canEncodeAudio(audio, { sampleRate: localAudioRate, numberOfChannels: 2, bitrate: localAudioBitrate }),
+  ]);
+  return support.every(Boolean);
+}
+
 export async function encodeTimedLocal(
   job: LocalEncodeJob,
   signal: AbortSignal,
@@ -40,32 +50,12 @@ export async function encodeTimedLocal(
   opfsLimit?: number,
 ) {
   signal.throwIfAborted();
-  const videoOptions = {
-    width: job.width,
-    height: job.height,
-    frameRate: fps,
-    bitrate: videoBitrate,
-    latencyMode: "quality" as const,
-  };
-  const audioOptions = {
-    sampleRate: localAudioRate,
-    numberOfChannels: 2,
-    bitrate: localAudioBitrate,
-  };
-  // Prefer the existing Safari-compatible codec pair. Chromium on platforms
-  // without an AAC encoder uses the same VP9/Opus MP4 pair as MediaRecorder.
+  setEncodeReport({ state: "running", stage: "codec-check" });
   status("書き出し形式を確認中…");
-  const codecs = await Promise.all([
-    canEncodeVideo("avc", videoOptions),
-    canEncodeAudio("aac", audioOptions),
-  ]).then(async ([avc, aac]) => {
-    if (avc && aac) return ["avc", "aac"] as const;
-    const [vp9, opus] = await Promise.all([
-      canEncodeVideo("vp9", videoOptions),
-      canEncodeAudio("opus", audioOptions),
-    ]);
-    return vp9 && opus ? (["vp9", "opus"] as const) : null;
-  });
+  const codecs = await probeTimedCodecPair(job.width, job.height, "avc", "aac")
+    ? ["avc", "aac"] as const
+    : await probeTimedCodecPair(job.width, job.height, "vp9", "opus")
+      ? ["vp9", "opus"] as const : null;
   signal.throwIfAborted();
   if (!codecs)
     throw Error(
@@ -94,6 +84,7 @@ export async function encodeTimedLocal(
   )
     throw Error("書き出し区間が短すぎるか、時刻が不正です。");
 
+  setEncodeReport({ state: "running", stage: "audio-preflight" });
   // Preflight every input before allocating the expensive video encoder.
   // Files/URLs are opened one at a time; no decoded audio is retained.
   const sourceFor = async (piece: (typeof pieces)[number]) =>
@@ -149,6 +140,7 @@ export async function encodeTimedLocal(
     }
     return { element, context };
   };
+  setEncodeReport({ state: "running", stage: "output-setup" });
   let { element: canvas, context: ctx } = createCanvas(false);
   let pixelReadback = false;
   let pieceIndex = 0;
@@ -161,11 +153,14 @@ export async function encodeTimedLocal(
   let bytes = 0;
   let storage: Awaited<ReturnType<typeof createOpfsOutput>>;
   try {
-    if (opfsLimit !== undefined) storage = await createOpfsOutput(signal, opfsLimit);
+    if (opfsLimit !== undefined) storage = await createOpfsOutput(signal, opfsLimit, ramFallback =>
+      setEncodeReport({ state: "running", ramFallback }));
   } catch (error) {
     canvas.width = canvas.height = 0;
     throw error;
   }
+  setEncodeReport({ state: "running", outputStorage: storage ? "OPFS" : "RAM",
+    ...(opfsLimit === undefined ? { ramFallback: "not-requested" as const } : {}) });
   const bytesWritten = () => storage?.bytes ?? bytes;
   let handedOff = false;
   const target = storage?.target ?? new StreamTarget(
@@ -494,6 +489,7 @@ export async function encodeTimedLocal(
     stage = "validate";
     status("完成MP4の音声と映像を検査中…");
     await validateLocalOutput(blob, signal, { duration: total, videoFrameRate: fps });
+    setEncodeReport({ state: "running", outputBytes: blob.size, frames: frame, audioSamples: totalSamples });
     handedOff = true;
     return {
       blob,
@@ -504,6 +500,7 @@ export async function encodeTimedLocal(
         : undefined,
     };
   } catch (error) {
+    setEncodeReport({ state: "running", stage });
     signal.throwIfAborted();
     const details = {
       stage, piece: pieceIndex + 1, pieces: pieces.length,
