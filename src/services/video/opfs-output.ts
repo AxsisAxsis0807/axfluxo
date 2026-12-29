@@ -48,19 +48,58 @@ function lockName(name: string) {
 }
 
 // A File snapshot and its object URLs need the underlying file for their
-// lifetime. Completed outputs pin the name until this document is discarded.
+// lifetime. Completed outputs pin the name until retirement or page exit.
 async function pin(name: string) {
   let release!: () => void;
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  return new Promise<() => void>((resolve, reject) => {
-    void navigator.locks
-      .request(lockName(name), { mode: "shared" }, () => {
-        resolve(release);
+  return new Promise<() => Promise<void>>((resolve, reject) => {
+    const request = navigator.locks.request(
+      lockName(name),
+      { mode: "shared" },
+      () => {
+        resolve(async () => {
+          release();
+          await request;
+        });
         return held;
-      })
-      .catch(reject);
+      },
+    );
+    void request.catch(reject);
+  });
+}
+
+// The recovery row and any object URLs have independent lifetimes. Release
+// this page's shared lock only after a durable removal and the last URL revoke.
+const outputPins = new WeakMap<
+  Blob,
+  {
+    release: () => Promise<void>;
+    users: number;
+    retired?: () => void;
+  }
+>();
+
+export function retainOpfsOutputUrl(blob: Blob) {
+  const pin = outputPins.get(blob);
+  if (!pin) return;
+  pin.users++;
+  return () => {
+    pin.users--;
+    if (!pin.users) pin.retired?.();
+  };
+}
+
+export function releaseSavedOpfsOutput(blob: Blob) {
+  const pin = outputPins.get(blob);
+  if (!pin) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    pin.retired = () => {
+      outputPins.delete(blob);
+      resolve(pin.release());
+    };
+    if (!pin.users) pin.retired();
   });
 }
 
@@ -76,9 +115,10 @@ export async function readOpfsOutput(reference: OpfsOutputReference) {
       throw Error(
         "完成動画のファイルサイズが一致しません。データは保持しました。",
       );
+    outputPins.set(file, { release, users: 0 });
     return file;
   } catch (error) {
-    release();
+    await release();
     throw error;
   }
 }
@@ -116,21 +156,32 @@ export async function collectOpfsOutputs(
   }
 }
 
-export async function createOpfsOutput(signal: AbortSignal, limit: number) {
+export async function createOpfsOutput(
+  signal: AbortSignal,
+  limit: number,
+  onUnavailable?: (reason: "missing-api" | "storage-unavailable") => void,
+) {
   let folder: FileSystemDirectoryHandle | undefined;
   let name: string | undefined;
-  let release: (() => void) | undefined;
+  let release: (() => Promise<void>) | undefined;
   let native: FileSystemWritableFileStream | undefined;
   try {
     signal.throwIfAborted();
     // Safari versions without a writable file stream retain the RAM path.
     if (
       typeof FileSystemFileHandle === "undefined" ||
-      !FileSystemFileHandle.prototype.createWritable
-    )
+      !FileSystemFileHandle.prototype.createWritable ||
+      !navigator.storage?.getDirectory ||
+      !navigator.locks?.request
+    ) {
+      onUnavailable?.("missing-api");
       return;
+    }
     folder = await directory(true);
-    if (!folder) return;
+    if (!folder) {
+      onUnavailable?.("storage-unavailable");
+      return;
+    }
     name = crypto.randomUUID() + ".mp4";
     release = await pin(name);
     const file = await folder.getFileHandle(name, { create: true });
@@ -227,6 +278,7 @@ export async function createOpfsOutput(signal: AbortSignal, limit: number) {
         check();
         if (!bytes || blob.size !== bytes)
           throw Error("完成MP4のファイルサイズが一致しません。");
+        outputPins.set(blob, { release: unpin, users: 0 });
         return { blob, opfs: { name: id, size: bytes } };
       },
       async discard() {
@@ -234,7 +286,7 @@ export async function createOpfsOutput(signal: AbortSignal, limit: number) {
           await stopWriting();
           await parent.removeEntry(id);
         } finally {
-          unpin();
+          await unpin();
         }
       },
     };
@@ -244,11 +296,13 @@ export async function createOpfsOutput(signal: AbortSignal, limit: number) {
       if (folder && name && release)
         await folder.removeEntry(name).catch(() => {});
     } finally {
-      release?.();
+      await release?.();
     }
     signal.throwIfAborted();
-    if (error instanceof DOMException && error.name === "NotSupportedError")
+    if (error instanceof DOMException && error.name === "NotSupportedError") {
+      onUnavailable?.("storage-unavailable");
       return;
+    }
     throw outputError(error, "MP4の端末内保存ファイルを作成できません。");
   }
 }

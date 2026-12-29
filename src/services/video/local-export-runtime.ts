@@ -1,3 +1,4 @@
+import { releaseSavedOpfsOutput } from "./opfs-output";
 import { ExportQueue, type ExportEntry } from "./export-queue";
 import { encodeLocal, TIMED_MP4_UNAVAILABLE, usesTimedLocalEncoding } from "./local-encode";
 import type { RecoverableLocalJob } from "./cloud-local-job";
@@ -239,15 +240,39 @@ export async function reserveLocalExports(jobs: RecoverableLocalJob[], rest: boo
   }
 }
 
+const retiredOutputs = new Set<Blob>();
+function collectRetiredOutputs(entries: ExportEntry[]) {
+  for (const entry of lastPublishedEntries) {
+    if (entry.result?.opfs && !entries.some(current => current.result?.blob === entry.result?.blob))
+      retiredOutputs.add(entry.result.blob);
+  }
+}
+
+function releaseRetiredOutputs(entries: ExportEntry[], candidates: Blob[]) {
+  for (const blob of candidates) {
+    if (entries.some(entry => entry.result?.blob === blob)) continue;
+    if (!retiredOutputs.delete(blob)) continue;
+    // Do not hold the persistence queue while React releases the download URL.
+    void releaseSavedOpfsOutput(blob)
+      .then(collectOrphanedExportOutputs)
+      .catch(reportCollectionFailure);
+  }
+}
+
 localExportQueue.subscribe(() => {
-  if (!persistenceEnabled) return;
   const { entries } = localExportQueue.getSnapshot();
+  collectRetiredOutputs(entries);
+  if (!persistenceEnabled) return;
   if (
     entries.length === lastPublishedEntries.length &&
     entries.every((entry, index) => entry === lastPublishedEntries[index])
   ) return;
   lastPublishedEntries = entries;
-  const save = persistenceTail.then(() => saveExportEntries(entries));
+  const candidates = [...retiredOutputs];
+  const save = persistenceTail.then(async () => {
+    await saveExportEntries(entries);
+    releaseRetiredOutputs(entries, candidates);
+  });
   persistenceTail = save;
   void save.catch(stopPersistence);
 });
@@ -304,7 +329,9 @@ export function retryRecoveryPersistence() {
     await persistenceTail.catch(() => {});
     await renewRecoveryLease();
     const before = localExportQueue.getSnapshot();
+    const candidates = [...retiredOutputs];
     await saveExportEntries(before.entries);
+    releaseRetiredOutputs(before.entries, candidates);
     persistenceTail = Promise.resolve();
     lastPublishedEntries = before.entries;
     persistenceEnabled = true;
@@ -313,9 +340,11 @@ export function retryRecoveryPersistence() {
     const current = localExportQueue.getSnapshot();
     if (before !== current) {
       lastPublishedEntries = current.entries;
+      const candidates = [...retiredOutputs];
       persistenceTail = saveExportEntries(current.entries);
       void persistenceTail.catch(stopPersistence);
       await persistenceTail;
+      releaseRetiredOutputs(current.entries, candidates);
     }
     if (!pausedBeforePersistenceFailure && isUnlocked(sessionStorage) && !document.hidden)
       localExportQueue.resume();
