@@ -197,10 +197,12 @@ test("keeps OPFS exports readable across tabs and reloads, then collects only un
     reference!.name,
   ]);
   await other.close();
-  await collector.evaluate(() => window.opfsFixture.collect());
-  expect(await collector.evaluate(() => window.opfsFixture.names())).toEqual(
-    [],
-  );
+  // Page.close may resolve before Chromium releases the closed tab's locks.
+  // A sweep intentionally leaves locked files alone, so retry the sweep.
+  await expect.poll(() => collector.evaluate(async () => {
+    await window.opfsFixture.collect();
+    return window.opfsFixture.names();
+  })).toEqual([]);
   const large = await collector.evaluate(() => window.opfsFixture.large());
   expect(large.sizes).toEqual([255 * 1024 * 1024, 257 * 1024 * 1024]);
   expect(large.peak).toBe(1024 * 1024);

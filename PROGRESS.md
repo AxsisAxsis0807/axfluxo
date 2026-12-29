@@ -626,3 +626,8 @@ Chromium の0.5、1、1.5、3、10、30秒では Opus の dOps は312、先頭 P
 ### 公開判定
 
 **NO-GO。** iPhone 16e・iOS 27.2.1・Safari 実機での1080p60 AVC/AAC、Files／写真保存・再生、画面ロック復元は未確認。本番 Supabase の設定不足、Native recorder の既知6件と精密非対応環境の安全停止に対する承認、独立10周監査、最終公開承認が残る。WebKit 長尺 OPFS と iPhone の実ストレージ・メモリ上限も未測定。PR は Draft を維持する。
+
+### 終了記録コミットの CI と OPFS 再確認
+
+- `2e730ba6b391d6c7618a0d5b9956693201cbf9bd` の [全CI](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52428569959) のブラウザー工程は176件合格、Native recorder の既知6件失敗、14件スキップ。[音声EOF／FNF](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52428569991) は全工程成功。[Native 専用監査](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52428569936) は失敗。[Pages](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52428569962) は本番 Supabase 設定の検査で停止。
+- [iPhone preview](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52428569955) の [ZIP](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52428569955/artifacts/18105404774) は生成された。ブラウザー工程は35件合格、Chromium の OPFS 複数タブ試験1件失敗。試験では最後のタブを閉じた直後に回収を一度だけ実行していた。ブラウザーが閉じたタブの Web Lock を解放するまで回収を再試行する形に変更し、参照中の保持と参照終了後の完全な回収の両方を引き続き検査する。製品のロック・回収処理と試験全体の時間制限は従来どおり。
