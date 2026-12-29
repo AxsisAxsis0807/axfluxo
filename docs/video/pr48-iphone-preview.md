@@ -48,3 +48,31 @@ The current tests keep the original imported end rather than manually
 shortening it. A bounded natural-EOF discrepancy is reported, while a
 missing interior section or larger discrepancy still stops the export.
 Physical iPhone testing remains required.
+
+## PR #60 実機確認（iPhone 16e・iOS 27.2.1・Safari）
+
+Actions の **iPhone preview** から対象 PR の最新コミットに対応する
+`axfluxo-pr60-iphone-preview` を取得します。解凍後の `build-info.json` の
+コミット SHA を PR の HEAD と照合してください。上記の Direct Upload で
+別のプレビュープロジェクトへ配置し、その HTTPS URL を Safari で開きます。
+本番の Pages や Supabase の設定操作は不要です。
+
+1. **基本** — 一時パスコードで解除し、短い素材とジャケットを選びます。
+   「書き出し診断」を開き、セキュアコンテキスト、1080p60の AVC/AAC と
+   VP9/Opus の照会結果、OPFS ルート、書き込み API、Web Locks を確認します。
+2. **短尺** — 横型の1080p60を書き出し、キューの「保存」から Files へ保存します。
+   保存したファイルを最後まで再生し、音声冒頭、終端、タイマーと同期を確認します。
+   Files の共有メニューから「ビデオを保存」を選び、写真アプリでも再生します。
+   AVC/AAC と VP9/Opus の保存結果は個別に記録してください。
+3. **連結・形式** — 音が異なる2曲以上を曲間0秒で連結し、切り替え時の欠損と
+   タイマーを確認します。縦型ショートと個別横型でも保存・再生を確認します。
+4. **長尺** — 短尺が通った後に1分、3分、5分の順で検証します。
+   各回のコーデック、出力サイズ、OPFS／RAM、所要時間を記録します。
+5. **予約と復元** — 複数予約して1件をキャンセルし、再予約します。保存待ちの
+   ファイルを残してページを再読み込みし、復元されることを確認します。
+   実行中の画面ロックから戻っても、失敗した出力が完成扱いにならないことを
+   確認します。最後に Files のファイルを確認したものだけ、キューで
+   「保存できました」を押します。
+
+失敗時は「書き出し診断」の「診断をコピー」を使い、プレビュー SHA、
+操作と失敗段階を添えて報告してください。パスコードや素材は報告に不要です。
