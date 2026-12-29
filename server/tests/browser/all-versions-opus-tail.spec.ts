@@ -162,7 +162,62 @@ test(`${duration}s timed export keeps the first and last audio samples (${forceO
     expect(rms(0, 960)).toBeGreaterThan(0.05);
     expect(rms(samples - 960, samples)).toBeGreaterThan(0.05);
     expect(rms(samples - 576, samples - 144)).toBeGreaterThan(0.05);
+    const packets = JSON.parse(execFileSync("ffprobe", [
+      "-v", "error", "-select_streams", "a:0", "-show_packets",
+      "-show_entries", "packet=pts,duration,side_data_list", "-of", "json", path,
+    ], { encoding: "utf8" })).packets;
+    const mp4 = Buffer.from(bytes);
+    const dOps = mp4.indexOf("dOps");
+    const editLists = [];
+    for (let offset = mp4.indexOf("elst"); offset >= 4; offset = mp4.indexOf("elst", offset + 4)) {
+      const length = mp4.readUInt32BE(offset - 4);
+      if (length >= 28 && offset - 4 + length <= mp4.length)
+        editLists.push(mp4.subarray(offset + 4, offset - 4 + length).toString("hex"));
+    }
+    const playback = await page.evaluate(async () => {
+      const media = document.createElement("video");
+      media.muted = true;
+      media.playsInline = true;
+      document.body.append(media);
+      const wait = (event: string) => new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => { cleanup(); reject(Error(event)); }, 5000);
+        const cleanup = () => {
+          clearTimeout(timer);
+          media.removeEventListener(event, complete);
+          media.removeEventListener("error", fail);
+        };
+        const complete = () => { cleanup(); resolve(); };
+        const fail = () => { cleanup(); reject(Error(event)); };
+        media.addEventListener(event, complete);
+        media.addEventListener("error", fail);
+      });
+      try {
+        const ready = wait("loadedmetadata");
+        media.src = (document.querySelector("a") as HTMLAnchorElement).href;
+        await ready;
+        const duration = media.duration;
+        const seek = wait("seeked");
+        media.currentTime = Math.max(0, duration - .15);
+        await seek;
+        await media.play();
+        if (!media.ended) await wait("ended");
+        return { duration, endedAt: media.currentTime };
+      } catch (error) {
+        return { unavailable: error instanceof Error ? error.message : "playback" };
+      } finally {
+        media.pause();
+        media.removeAttribute("src");
+        media.load();
+        media.remove();
+      }
+    });
+    if ("duration" in playback) {
+      expect(playback.duration).toBeCloseTo(duration, 4);
+      expect(playback.endedAt).toBeCloseTo(duration, 4);
+    }
     const evidence = { pair, streams: probe.streams, decodedSamples: pcm.byteLength / 8,
+      firstPacket: packets[0], lastPacket: packets.at(-1), packetCount: packets.length,
+      opusDOpsPreSkip: dOps >= 0 ? mp4.readUInt16BE(dOps + 6) : undefined, editLists, playback,
       onset: [magnitude(0, 0, 880), magnitude(1, 0, 1100)],
       late: [magnitude(0, samples - 1152, 660), magnitude(1, samples - 1152, 440)] };
     // Print the same values that are attached, so a list-reporter log keeps them.

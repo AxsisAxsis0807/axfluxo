@@ -22,6 +22,9 @@ const markers = Array.from({ length: versionCount - 1 },
 const names = Array.from({ length: versionCount },
   (_, index) => "Version " + (index + 1)).join("\n");
 
+const highEntropy = process.env.AX_BENCHMARK_ENTROPY === "1";
+const splitSources = process.env.AX_BENCHMARK_SPLIT_SOURCES === "1";
+
 const bundle = await build({
   stdin: {
     resolveDir: resolve("."),
@@ -51,11 +54,31 @@ const bundle = await build({
           id: "benchmark", mode: "all-versions", layout: "provisional-v1",
           cover: cover.toDataURL(), coverId: "benchmark-cover", names: ${JSON.stringify(names)},
           ranges: [], username: "@benchmark", scaleFactor: 1, cropTop: 0, cropBottom: 0,
-          sources: [{ id: "tone", file, url: "", duration: seconds, width: 0, height: 0,
+          sources: ${splitSources} ? Array.from({ length: ${versionCount} }, (_, index) => ({
+            id: "tone-" + index, file, url: "", duration: seconds, width: 0, height: 0,
+            start: index * seconds / ${versionCount}, end: (index + 1) * seconds / ${versionCount}, markers: "",
+          })) : [{ id: "tone", file, url: "", duration: seconds, width: 0, height: 0,
             start: 0, end: seconds, markers: ${JSON.stringify(markers)} }],
         });
         if (!original.timestamped) throw Error("Timed encoding was not selected");
         const job = original;
+        if (${highEntropy}) {
+          const noise = document.createElement("canvas");
+          noise.width = 320; noise.height = 180;
+          const paint = noise.getContext("2d");
+          const pixels = paint.createImageData(noise.width, noise.height);
+          const colors = new Uint32Array(pixels.data.buffer);
+          const fillRandom = byteOffset => {
+            const end = Math.min(byteOffset + 65536, pixels.data.length);
+            crypto.getRandomValues(pixels.data.subarray(byteOffset, end));
+          };
+          job.draw = ctx => {
+            for (let i = 0; i < pixels.data.length; i += 65536) fillRandom(i);
+            for (let i = 0; i < colors.length; i++) colors[i] |= 0xff000000;
+            paint.putImageData(pixels, 0, 0);
+            ctx.drawImage(noise, 0, 0, job.width, job.height);
+          };
+        }
         const storageBefore = await navigator.storage.estimate();
         const durationsMs = [];
         let peakJsHeap = performance.memory?.usedJSHeapSize;
@@ -122,7 +145,7 @@ const bundle = await build({
               peakJsHeapBytes: peakJsHeap, cancelHeapBytes, postCancelHeapBytes: performance.memory?.usedJSHeapSize };
           }
           window.benchmarkBlobs = queue.getSnapshot().entries.map((entry) => entry.result.blob);
-          return { storageBefore, storageAfter: await navigator.storage.estimate(), report: getEncodeReport(), durationSeconds: seconds, versions: ${versionCount}, reservations,
+          return { storageBefore, storageAfter: await navigator.storage.estimate(), report: getEncodeReport(), durationSeconds: seconds, versions: ${versionCount}, reservations, highEntropy: ${highEntropy}, splitSources: ${splitSources},
             width: job.width, height: job.height, totalMs: performance.now() - started,
             durationsMs, peakJsHeapBytes: peakJsHeap,
             bytes: queue.getSnapshot().entries.map((entry) => entry.result.blob.size) };
