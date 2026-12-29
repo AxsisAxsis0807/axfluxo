@@ -316,3 +316,35 @@ it("restores a file reference after reload and only collects unpinned orphan out
   await store.collectOrphanedExportOutputs();
   expect([...files.keys()]).toEqual(["user-video.mp4"]);
 });
+
+it("does not remove a file or publish it when cancellation overlaps native close", async () => {
+  const entered = Promise.withResolvers<void>();
+  const closing = Promise.withResolvers<void>();
+  const { files, events } = mockStorage({
+    close: () => {
+      entered.resolve();
+      return closing.promise;
+    },
+  });
+  const controller = new AbortController();
+  const { storage, output, packet } = await startOutput(
+    undefined,
+    controller.signal,
+  );
+  await packet();
+  const finalize = output.finalize();
+  await entered.promise;
+
+  const reason = Error("cancel during close");
+  controller.abort(reason);
+  const discard = storage.discard();
+  await collectOpfsOutputs(async () => false);
+  expect(files.size).toBe(1);
+  expect(events).not.toContain("remove");
+  closing.resolve();
+  await Promise.all([finalize, discard]);
+
+  await expect(storage.finish()).rejects.toBe(reason);
+  expect(events.slice(-2)).toEqual(["close", "remove"]);
+  expect(files.size).toBe(0);
+});
