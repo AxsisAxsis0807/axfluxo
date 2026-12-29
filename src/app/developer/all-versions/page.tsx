@@ -14,7 +14,7 @@ export default function Page() {
   if (process.env.NEXT_PUBLIC_IPHONE_PREVIEW === "true")
     return (
       <LocalDeveloperGate preview>
-        <p>PR #48 iPhone実機プレビュー · このサイト内の端末保存のみ</p>
+        <p>iPhone実機プレビュー · このサイト内の端末保存のみ</p>
         <IPhonePreviewDiagnostics />
         <PreviewTool mode="all-versions" ownerId="device-local" />
       </LocalDeveloperGate>
