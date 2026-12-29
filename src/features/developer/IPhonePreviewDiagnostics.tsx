@@ -40,7 +40,6 @@ export default function IPhonePreviewDiagnostics() {
   const recoveryError = useSyncExternalStore(
     subscribeRecovery,
     getRecoveryError,
-  getRestoredOutputCount,
     () => "",
   );
   useEffect(() => {
