@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { opusPacketSamples } from "../../../src/services/video/local-timed-opus";
 
 for (const [duration, forceOpus] of [[0.5, false], [1, false], [1.5, false], [3, false], [10, false], [30, false], [1, true]] as const) {
 test(`${duration}s timed export keeps the first and last audio samples (${forceOpus ? "forced VP9/Opus fallback" : "default codec selection"})`, async ({ page }, testInfo) => {
@@ -164,9 +165,17 @@ test(`${duration}s timed export keeps the first and last audio samples (${forceO
     expect(rms(samples - 576, samples - 144)).toBeGreaterThan(0.05);
     const packets = JSON.parse(execFileSync("ffprobe", [
       "-v", "error", "-select_streams", "a:0", "-show_packets",
-      "-show_entries", "packet=pts,duration,side_data_list", "-of", "json", path,
+      "-show_entries", "packet=pts,duration,pos,size,side_data_list", "-of", "json", path,
     ], { encoding: "utf8" })).packets;
     const mp4 = Buffer.from(bytes);
+    const firstPacket = packets[0], lastPacket = packets.at(-1);
+    const opusTocSamples = (packet: {pos: string; size: string}) =>
+      opusPacketSamples(mp4.subarray(Number(packet.pos), Number(packet.pos) + Number(packet.size)));
+    const toc = pair.endsWith("/opus") ? {
+      first: opusTocSamples(firstPacket),
+      last: opusTocSamples(lastPacket),
+      total: packets.reduce((sum: number, packet: {pos: string; size: string}) => sum + opusTocSamples(packet), 0),
+    } : undefined;
     const dOps = mp4.indexOf("dOps");
     const editLists = [];
     for (let offset = mp4.indexOf("elst"); offset >= 4; offset = mp4.indexOf("elst", offset + 4)) {
@@ -216,7 +225,7 @@ test(`${duration}s timed export keeps the first and last audio samples (${forceO
       expect(playback.endedAt).toBeCloseTo(duration, 4);
     }
     const evidence = { pair, streams: probe.streams, decodedSamples: pcm.byteLength / 8,
-      firstPacket: packets[0], lastPacket: packets.at(-1), packetCount: packets.length,
+      firstPacket, lastPacket, packetCount: packets.length, toc,
       opusDOpsPreSkip: dOps >= 0 ? mp4.readUInt16BE(dOps + 6) : undefined, editLists, playback,
       onset: [magnitude(0, 0, 880), magnitude(1, 0, 1100)],
       late: [magnitude(0, samples - 1152, 660), magnitude(1, samples - 1152, 440)] };
