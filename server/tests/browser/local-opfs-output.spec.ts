@@ -112,8 +112,11 @@ test("keeps OPFS exports readable across tabs and reloads, then collects only un
             const releaseUrl = retainOpfsOutputUrl(restoredFile);
             const url = URL.createObjectURL(restoredFile);
             await saveExportEntries([]);
-            const retired = releaseSavedOpfsOutput(restoredFile);
+            await Promise.all(entries.map(e => releaseSavedOpfsOutput(e.result.blob)));
+            let released = false;
+            const retired = releaseSavedOpfsOutput(restoredFile).then(() => { released = true; });
             await collectOrphanedExportOutputs();
+            if (released) throw Error("Released a live download URL");
             const probe = await fetch(url, { headers: { Range: "bytes=8-9" } });
             if (probe.status !== 206) {
               await probe.body?.cancel();
@@ -124,9 +127,7 @@ test("keeps OPFS exports readable across tabs and reloads, then collects only un
             URL.revokeObjectURL(url);
             releaseUrl();
             await retired;
-            // This fixture still holds the originals and deliberately releases
-            // them only after the restored URL is no longer used.
-            await Promise.all([...entries.map(e => e.result.blob), restored[0].result.blob].map(releaseSavedOpfsOutput));
+            await releaseSavedOpfsOutput(restored[0].result.blob);
             await collectOrphanedExportOutputs();
             return { sizes, peak, elapsedMs: performance.now() - started,
               reclaimed: (await this.names()).length === 0 };
@@ -179,7 +180,6 @@ test("keeps OPFS exports readable across tabs and reloads, then collects only un
   expect(
     await other.evaluate((ref) => window.opfsFixture.read(ref!), reference),
   ).toBe(reference!.size);
-  await other.close();
   await page.reload();
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
   const restored = await page.evaluate(() => window.opfsFixture.restore());
@@ -192,6 +192,11 @@ test("keeps OPFS exports readable across tabs and reloads, then collects only un
   await page.close();
   const collector = await context.newPage();
   await open(collector);
+  await collector.evaluate(() => window.opfsFixture.collect());
+  expect(await collector.evaluate(() => window.opfsFixture.names())).toEqual([
+    reference!.name,
+  ]);
+  await other.close();
   await collector.evaluate(() => window.opfsFixture.collect());
   expect(await collector.evaluate(() => window.opfsFixture.names())).toEqual(
     [],
