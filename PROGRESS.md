@@ -586,3 +586,42 @@ Chromium で強制 MediaRecorder の監査を修正前と診断追加後に実�
 - GitHub Actions の iPhone preview は WebKit／Chromium で10件合格。音声EOF監査はコード・Vitest・両ブラウザーのコーデック／末尾マーカー工程が通過し、反復工程は記録時点で実行中。Native recorder は6件失敗・6件は既存のネイティブ機能非対応条件でスキップ。全CIのブラウザー工程は記録時点で実行中。Pages は今回の実行でも本番 Supabase 設定の検査で停止。ローカル Chromium は AAC 非対応で、WebKit の実機と WebKit 上の OPFS 長尺は未確認。
 - 精密 API／コーデックのない環境で ALL VERSIONS の従来互換書き出しは安全停止する。Native recorder の6件は未解決で、互換範囲をさらに広げる場合は、同精度を満たす代替とユーザー承認が必要。端末の Safari バージョンだけでは可否を保証できない。
 - 第3回へ iPhone Safari 実機の1080p60 AVC/AAC・Files／写真保存、WebKit 長尺 OPFS、256MiB超と512MiB近傍の予約、保存後の回収、Supabase Pages 設定、独立10周監査を引き継ぐ。
+
+## ALL VERSIONS 第3回 — 最終統合と公開判定（2026-12-29）
+
+### 対象と開始時の状態
+
+- Draft PR #60 の開始 HEAD は `1f71c951ea4ce1c5c9d52051e5a18200dbfafbc8`。実装・試験コードの終了 HEAD は `b88299d5bf176f426b075f9765570a1b57e912f9`（この記録は後続コミット）。変更は16ファイル。主要な差分は保存回収 `9055053`、診断 `fdd78a7`、検証 `e37d43a`・`ade13fc` と後続の小変更。全変更ファイルと修正前後のコードは `git diff 1f71c95 HEAD` で追跡できる。
+- 第2回記載の [CI](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52202465999) は後続コミットでキャンセル。[EOF監査](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52202466017) の対象工程もキャンセルされたが FNF 両ブラウザーは成功。[Native録画](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52202465998) は失敗、[プレビュー](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52202466018) は成功。
+- 実際の開始 HEAD の [全CI](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52203062904) はブラウザー工程176件合格、既知 Native recorder 6件失敗、14件スキップ。[Native 専用監査](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52203062937) も失敗。[EOF・FNF監査](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52203062934) と [iPhone preview](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52203062901) は成功。EOF のコーデック・末尾工程では14件が通過し、WebKit の既定経路で6尺の H.264/AAC を確認。[音声証跡](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52203062934/artifacts/18014180192)。
+- [Pages](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52425252262) は本番の `NEXT_PUBLIC_SUPABASE_URL` 未設定で停止。公開鍵の検査以降と `scripts/check-auth.mjs` は未到達。DNS障害やキー不整合の証拠はない。公開再開にはリポジトリ管理者が有効な既存プロジェクトの URL と公開鍵を GitHub Actions Variables に設定し、認証確認付きワークフローを再実行する必要がある。設定、RLS、クラウド接続には手を加えていない。
+- ロック済み Next.js と eslint-config-next は16.4.5、Mediabunny は1.65.1。`npm ci` は成功。現行 `npm audit --omit=dev --audit-level=high` は high／critical 0件。moderate は semver の範囲解析 ReDoS（[GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)）1件。依存関係・ロックファイル・CI監査の設定に変更なし。
+
+### 保存後の回収と診断
+
+- 変更前は保存を確認してキューから消しても、取得済み File の Web Lock がページ終了まで保持され、その場では実ストレージの使用量が減らなかった。変更後は IndexedDB の削除が確定した世代に限り、確認済みの File の保持を解放対象にする。ダウンロード URL が残る間はロックを保ち、URL の revoke 後に初めて解放する。掃除は従来どおりアプリ専用 OPFS 領域のファイルごとの排他 Web Lock を取得し、最新の IndexedDB 参照を確認する。別タブが保持中ならその回は削除せず、次の掃除に委ねる。ブラウザーが保存完了を通知しないため、Files で確認したユーザーの明示操作が起点。
+- iPhone preview の診断に1080p60横・縦の実設定でのコーデック照会、VideoDecoder／VideoFrame、OPFS ルート、書き込み API、Web Locks、IndexedDB、RAM使用理由、検証済みの出力サイズ・フレーム数・PCMサンプル数、失敗段階、保存待ち数・復元エラーの有無を追加。診断に素材・URL・ファイル名・認証情報を含めない。コーデック照会と生成成功は別に扱う。
+- 既存の OPFS 上限、RAM 256 MiB、キュー12件／合計512 MiB／次の予約256 MiB、音声・映像品質、FNF の録画経路を維持。
+
+### Opus 末尾
+
+Chromium の0.5、1、1.5、3、10、30秒では Opus の dOps は312、先頭 PTS は −312、末尾 PTS は各指定サンプル数 −312。最後のパケットの提示 duration は312サンプル。MP4 edit list の media time は312サンプルで、提示期間は各指定尺。末尾パケットの圧縮音声全体を復号する FFmpeg の出力は提示尺より648サンプル多い。Chromium の HTMLMediaElement はシークして再生した6尺すべてで、メタデータと ended 時点が指定尺に一致した。これらの証跡に基づき末尾パディングの切り詰めは行わない。iPhone のデコーダーと写真アプリでの提示は別途確認が必要。
+
+### 実測、試験、プレビュー
+
+- Chromium の実 OPFS で 255 MiB（267,386,880バイト）と257 MiB（269,484,032バイト）を逐次書き込み、合計512 MiB を IndexedDB 参照から復元した。最大未処理1,048,576バイト、書き込み・各ブロックの境界検査・復元・回収を含む約9.41秒（単回）。位置8の再書き込みを検証。バイト列の生成は1 MiB単位で、これは実動画試験とは別。実際の空き容量を使い切る試験は行わず、書き込み・クォータ例外と中断は既存テストで検証。
+- Chromium の統合ブラウザー試験9件はすべて合格。横型・縦型・個別横型を順に VP9/Opus と OPFS で生成。各1秒・60フレーム・48kHzステレオ、1920×1080／1080×1920／1920×1080、FFmpeg 全編復号を確認。既存 V4 の104本のバー、装飾・描画順、PCM解析中断復旧、FNFの保存・予約復元も確認。
+- [中間 iPhone preview のブラウザー監査](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52425252225/job/162171155163) で Chromium／WebKit 合計36件通過。WebKit では3形式が H.264/AAC・48kHzステレオ・60フレームの MP4 として保存・全編復号できた。この試験の WebKit では RAM 経路を使用。
+- Chromium の Opus 監査7件合格。TOC は最初と最後が各960サンプルで、末尾の提示範囲は312サンプル。差の648サンプルは圧縮パケットを全復号したときのパディング。
+- 全 Vitest 初回は539件合格、PGlite 初期化のタイムアウトで1スイートの3件が未実行。関連 Vitest の個別実行は53件合格。同時実行した初回の実画面保存試験は生成80%で時間切れ、FNF側2件は合格。保存の個別再試験も20秒時点の待機で時間切れとなったが、収録直後の画面には completed と保存リンクが表示されていた。他のブラウザー回帰終了後に同じ閾値で再実行し、デベロッパー画面の保存確認と同一タブの OPFS 回収は1件合格。PGlite も3件合格し、中間GitHub Actionsの全Vitest工程も成功。タイムアウトや精度基準は変更していない。
+- 高エントロピーの5分素材・12区間で、製品の既存設定を使用したまま、5区間目の6,822フレーム付近で512 MiB枠の検査が機能した。停止時の書き込み完了量は535,923,315バイト。生成は完了せず、保存可能な実動画の成功とは扱わない。同じ描画条件で65秒の再試験を開始した。
+- 最新コードの通常描画で合成3素材の1分・1080p60 OPFS 出力が成功。4,285,143バイト、172.98秒、最大書き込み待ち96,562バイト、JSヒープ43,552,036バイト、RSS合計802.4 MiB、origin ストレージ4,285,563バイト。音声・映像各60秒、3,600フレーム、全編復号。実行時間は他の検証との同時実行の影響を含む。
+- 通常ルートと Pages サブパスのローカル関連E2Eは、デスクトップとモバイル幅を合わせ各6件通過。初回は専用プレビューの構成で本番系テストを走らせ、意図的に省かれたStudioへの戻りリンクで2件がタイムアウトした。通常ビルドで再実行した。
+- サーバー API・deletion・notifications の各ビルド、静的 iPhone プレビュービルドが成功。[プレビューの先行成果物](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52425252225/artifacts/18105080724) は `ade13fc` 用。実装の [プレビューZIP](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52426761203/artifacts/18103684403) は `3874890` 用。ZIP内の build-info を確認し、HTTPS のテストオリジン上で Chromium のモバイル幅から解錠と診断を確認した（外部リクエスト0件）。後続で PR #48 固定の画面ラベルを修正し、`b88299d` 用のZIPを既存スクリプトから再生成した。ZIPの整合性と中の build-info を確認済み。最終確認時は PR の最新の iPhone preview で SHA を照合する。
+- [第3回の中間CI](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52425252246)、[EOF／FNF](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52425252261)、[Native](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52425252249)、[iPhone preview](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52425252225)。Native では6件失敗・6件が対応APIなしでスキップ、EOFのFNF比較は両ブラウザー成功。
+- 終了実装の [CI](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52426761050)、[EOF監査](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52426761065)、[Native監査](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52426761083)、[iPhone preview](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52426761203)、[Pages](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52426761194)。
+- Cloud 環境に外部利用可能な HTTPS ポートは確認できない。既存ワークフローの PR #60 用静的アーティファクトを新規の無料プレビュープロジェクトへ Direct Upload する手順、短尺からの実機確認と診断コピー方法は [実機確認手順](docs/video/pr48-iphone-preview.md) を参照。本番へのデプロイは行っていない。全E2Eのローカル実行は未実施。関連のルート・サブパス各6件を優先した。保存と復元それぞれの追加メモリ量は未計測。
+
+### 公開判定
+
+**NO-GO。** iPhone 16e・iOS 27.2.1・Safari 実機での1080p60 AVC/AAC、Files／写真保存・再生、画面ロック復元は未確認。本番 Supabase の設定不足、Native recorder の既知6件と精密非対応環境の安全停止に対する承認、独立10周監査、最終公開承認が残る。WebKit 長尺 OPFS と iPhone の実ストレージ・メモリ上限も未測定。PR は Draft を維持する。
