@@ -489,7 +489,7 @@ export async function encodeTimedLocal(
     stage = "validate";
     status("完成MP4の音声と映像を検査中…");
     await validateLocalOutput(blob, signal, { duration: total, videoFrameRate: fps });
-    setEncodeReport({ state: "running", outputBytes: blob.size, frames: frame, audioSamples: totalSamples });
+    setEncodeReport({ state: "running", stage: "validated", outputBytes: blob.size, frames: frame, audioSamples: totalSamples });
     handedOff = true;
     return {
       blob,

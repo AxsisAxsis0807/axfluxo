@@ -78,6 +78,7 @@ const outputPins = new WeakMap<
     release: () => Promise<void>;
     users: number;
     retired?: () => void;
+    retirement?: Promise<void>;
   }
 >();
 
@@ -94,13 +95,13 @@ export function retainOpfsOutputUrl(blob: Blob) {
 export function releaseSavedOpfsOutput(blob: Blob) {
   const pin = outputPins.get(blob);
   if (!pin) return Promise.resolve();
-  return new Promise<void>((resolve) => {
+  return (pin.retirement ??= new Promise<void>((resolve) => {
     pin.retired = () => {
       outputPins.delete(blob);
       resolve(pin.release());
     };
     if (!pin.users) pin.retired();
-  });
+  }));
 }
 
 export async function readOpfsOutput(reference: OpfsOutputReference) {
