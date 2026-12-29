@@ -6,6 +6,7 @@ import {
 } from "../../services/video/local-encode-diagnostics";
 import {
   getRecoveryError,
+  getRestoredOutputCount,
   localExportQueue,
   subscribeRecovery,
 } from "../../services/video/local-export-runtime";
@@ -39,6 +40,7 @@ export default function IPhonePreviewDiagnostics() {
   const recoveryError = useSyncExternalStore(
     subscribeRecovery,
     getRecoveryError,
+  getRestoredOutputCount,
     () => "",
   );
   useEffect(() => {
@@ -95,6 +97,7 @@ export default function IPhonePreviewDiagnostics() {
             completed: entries.filter((entry) => entry.state === "completed")
               .length,
             opfs: entries.filter((entry) => entry.result?.opfs).length,
+            restoredOnStartup: getRestoredOutputCount(),
             recoveryError: Boolean(recoveryError),
           },
           audioDecoder: typeof AudioDecoder !== "undefined",

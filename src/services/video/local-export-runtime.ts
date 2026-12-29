@@ -1,3 +1,4 @@
+import { setEncodeReport } from "./local-encode-diagnostics";
 import { releaseSavedOpfsOutput } from "./opfs-output";
 import { ExportQueue, type ExportEntry } from "./export-queue";
 import { encodeLocal, TIMED_MP4_UNAVAILABLE, usesTimedLocalEncoding } from "./local-encode";
@@ -35,7 +36,10 @@ export const localExportQueue = new ExportQueue(
     const urls: string[] = [];
     try {
       const legacyRecorder = !usesTimedLocalEncoding(job);
-      if (job.requireTimedMp4 && legacyRecorder) throw Error(TIMED_MP4_UNAVAILABLE);
+      if (job.requireTimedMp4 && legacyRecorder) {
+        setEncodeReport({ route: "WebCodecs", state: "failed", stage: "api-check", failure: "APIが非対応" });
+        throw Error(TIMED_MP4_UNAVAILABLE);
+      }
       if (legacyRecorder) audio ??= new AudioContext();
       if (legacyRecorder && audio?.state !== "running") {
         update(0, "音声処理を許可してください");
@@ -149,6 +153,8 @@ export const subscribeRecovery = (listener: () => void) => {
   };
 };
 export const getRecoveryError = () => recoveryFailure;
+let restoredOutputs = 0;
+export const getRestoredOutputCount = () => restoredOutputs;
 function setRecoveryError(message: string) {
   recoveryFailure = message;
   recoveryListeners.forEach((listener) => listener());
@@ -180,6 +186,7 @@ function initializeExportRecovery() {
         void collectOrphanedExportOutputs().catch(reportCollectionFailure);
         signal.throwIfAborted();
         const wasPaused = localExportQueue.getSnapshot().paused;
+        restoredOutputs = entries.filter(entry => entry.result).length;
         localExportQueue.restore(entries);
         // Restoring existing rows is a read of the queue. A pause/resume that
         // leaves all rows intact does not need an IDB write or asset collection.
