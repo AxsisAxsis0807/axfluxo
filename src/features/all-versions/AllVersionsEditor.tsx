@@ -751,6 +751,7 @@ export function AllVersionsEditor({
             {versions.length}
           </p>
           <LocalExport
+            preciseMp4
             prepare={prepareLocal}
             disabled={!owner || issues.length > 0}
           />

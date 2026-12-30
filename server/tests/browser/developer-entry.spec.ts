@@ -485,6 +485,31 @@ for (const scenario of [
           (s: { codec_type: string }) => s.codec_type === "video",
         ),
       ).toBe(true);
+      if (mode === "all-versions") {
+        const opfsFiles = () => page.evaluate(async () => {
+          try {
+            const root = await navigator.storage?.getDirectory?.();
+            const folder = await root?.getDirectoryHandle("axfluxo-video-outputs-v1");
+            if (!folder) return [];
+            const names: string[] = [];
+            for await (const file of (folder as FileSystemDirectoryHandle & {
+              values(): AsyncIterable<FileSystemHandle>;
+            }).values()) names.push(file.name);
+            return names;
+          } catch (error) {
+            if (error instanceof DOMException &&
+                ["UnknownError", "NotFoundError", "NotAllowedError", "SecurityError", "NotSupportedError"].includes(error.name))
+              return [];
+            throw error;
+          }
+        });
+        const before = await opfsFiles();
+        if (test.info().project.name === "chromium") expect(before).toHaveLength(1);
+        page.once("dialog", dialog => dialog.accept());
+        await page.getByRole("button", { name: "保存できました（一時データを削除）" }).click();
+        await expect(save).toHaveCount(0);
+        await expect.poll(opfsFiles).toEqual([]);
+      }
     } else
       await expect(
         page

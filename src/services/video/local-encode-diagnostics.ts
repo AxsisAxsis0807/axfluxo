@@ -3,6 +3,13 @@ type Report = {
   format?: string;
   state: "running" | "complete" | "failed";
   failure?: string;
+  outputStorage?: "OPFS" | "RAM";
+  ramFallback?: "not-requested" | "missing-api" | "storage-unavailable";
+  stage?: string;
+  outputBytes?: number;
+  frames?: number;
+  audioSamples?: number;
+  peakPendingWriteBytes?: number;
   /** Bounded decoded EOF clock correction, not an inter-file gap. */
   sourceTailSilenceSeconds?: number;
 };

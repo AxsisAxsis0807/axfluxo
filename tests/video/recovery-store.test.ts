@@ -485,6 +485,66 @@ it("lists saved project metadata without taking a write lease", async () => {
   }
 });
 
+it.each([false, true])("keeps a cancelled local job terminal even with missing input: %s", async (missing) => {
+  const s = await store();
+  const p = project();
+  const cancelled: ExportEntry = {
+    id: crypto.randomUUID(), filename: "cancelled.mp4", state: "cancelled",
+    progress: 0.3, message: "cancelled", rest: false, interrupted: true,
+    recovery: { project: p, index: 0 },
+  };
+  const done: ExportEntry = {
+    id: crypto.randomUUID(), filename: "completed.mp4", state: "completed",
+    progress: 1, message: "done", rest: false,
+    result: { filename: "completed.mp4", blob: new Blob(["completed bytes"]) },
+  };
+  await s.saveExportEntries([cancelled, done]);
+  const key = `${p.mode}:${p.id}:source`;
+  if (missing) {
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open("axfluxo.local-video-recovery", 1);
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const db = req.result, tx = db.transaction("assets", "readwrite");
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+        tx.objectStore("assets").delete(key);
+      };
+    });
+  }
+  const assetKeys = await records("assets", true);
+  const restored = await s.loadExportEntries();
+  expect(restored.map(e => e.state)).toEqual(["cancelled", "completed"]);
+  expect(restored[0].input).toBeUndefined();
+  expect(restored[0].interrupted).toBe(false);
+  expect(restored[0].persistedRecipe?.project.id).toBe(p.id);
+  expect(await restored[1].result?.blob.text()).toBe("completed bytes");
+  await s.saveExportEntries(restored);
+  expect(await records("assets", true)).toEqual(assetKeys);
+  const again = await s.loadExportEntries();
+  expect(again.map(e => e.state)).toEqual(["cancelled", "completed"]);
+  expect(await again[1].result?.blob.text()).toBe("completed bytes");
+});
+
+it("keeps a cancelled cloud row terminal without rebuilding an invalid old recipe", async () => {
+  const s = await store();
+  // Deliberately represent an incompatible recipe from durable legacy data.
+  const recipe = { invalid: true } as unknown as NonNullable<ExportEntry["cloudRecovery"]>;
+  const row: ExportEntry = {
+    id: crypto.randomUUID(), filename: "cancelled.mp4", state: "cancelled",
+    progress: 0, message: "cancelled", rest: false, interrupted: true,
+    cloudRecovery: recipe,
+  };
+  await s.saveExportEntries([row]);
+  const [restored] = await s.loadExportEntries();
+  expect(restored.state).toBe("cancelled");
+  expect(restored.input).toBeUndefined();
+  expect(restored.interrupted).toBe(false);
+  expect(restored.cloudRecovery).toEqual(recipe);
+  await s.saveExportEntries([restored]);
+  expect((await s.loadExportEntries())[0].state).toBe("cancelled");
+});
+
 it("fences a stale writer when another tab owns the lease", async () => {
   const s = await store();
   await s.renewRecoveryLease();

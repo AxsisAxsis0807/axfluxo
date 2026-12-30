@@ -11,6 +11,10 @@ on:
       - 'src/services/video/local-timed-encode.ts'
       - 'src/services/video/local-project.ts'
       - 'src/services/video/local-encode.ts'
+      - 'src/services/video/local-recorder.ts'
+      - 'src/services/video/local-output.ts'
+      - 'tests/video/local-output.test.ts'
+      - 'server/tests/browser/recorder-resilience.spec.ts'
       - 'src/services/video/export-queue.ts'
       - 'src/services/video/local-export-runtime.ts'
       - 'src/features/video-common/ExportDock.tsx'
@@ -20,6 +24,8 @@ on:
       - 'server/tests/browser/cloud-local-recovery.spec.ts'
       - 'server/tests/browser/cloud-local-recovery-fixture.ts'
       - 'server/tests/browser/local-audio-eof.spec.ts'
+      - 'server/tests/browser/all-versions-opus-tail.spec.ts'
+      - 'server/tests/browser/track-boundaries.spec.ts'
       - 'server/tests/browser/local-canvas-resilience.spec.ts'
       - 'server/tests/browser/developer-entry.spec.ts'
       - 'tests/video/local-timed-audio-eof.test.ts'
@@ -44,25 +50,51 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck && npm run lint
-      - run: npx vitest run tests/video/local-timed-audio-eof.test.ts tests/video/recovery-startup-lease.test.ts tests/video/recovery-store.test.ts tests/video/cloud-local-job.test.ts tests/video/timeline/export-queue.test.ts
       - run: |
-          if ! command -v ffprobe >/dev/null; then
+          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then
             sudo apt-get update
             sudo apt-get install -y ffmpeg
           fi
-      - run: npx playwright install --with-deps chrome webkit
-      - run: npm run test:video:browser -- local-audio-eof local-timed-encode local-encode developer-entry recovery track-boundaries trim-handles cloud-local-recovery
+      - run: npx vitest run tests/video/local-output.test.ts tests/video/local-timed-audio-eof.test.ts tests/video/recovery-startup-lease.test.ts tests/video/recovery-store.test.ts tests/video/cloud-local-job.test.ts tests/video/timeline/export-queue.test.ts
+      - name: Install Chromium and WebKit
+        id: browsers
+        run: npx playwright install --with-deps chrome webkit
+      - name: Audit default and fallback codecs and retain audio tail evidence
+        run: >-
+          npm run test:video:browser -- all-versions-opus-tail --retries=0
+          --reporter=list,json --output=test-results/opus-tail
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/opus-tail.json
+      - name: Repeat the direct boundary workflow on Chromium and WebKit
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' && github.event.pull_request.number == 60 }}
+        run: >-
+          npm run test:video:browser -- track-boundaries --grep "three direct boundaries"
+          --repeat-each=20 --retries=0 --output=test-results/direct-boundary-repeat
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: opus-tail-and-direct-boundary-results
+          path: |
+            test-results/opus-tail.json
+            test-results/opus-tail/
+            test-results/direct-boundary-repeat/
+          if-no-files-found: ignore
+      - if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        run: npm run test:video:browser -- local-audio-eof local-timed-encode local-encode developer-entry recovery track-boundaries trim-handles cloud-local-recovery recorder-resilience --output=test-results/audio-audit/targeted
       - name: Full four-piece MP3 export and injected capture failures
-        run: npm run test:video:browser -- local-canvas-resilience --retries=0
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        run: npm run test:video:browser -- local-canvas-resilience --retries=0 --output=test-results/audio-audit/canvas
       - name: Repeat WebKit canvas capture recovery 10 times
-        run: npm run test:video:browser -- local-canvas-resilience --project=webkit --grep 'canvas capture recovery' --repeat-each=10 --retries=0
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        run: npm run test:video:browser -- local-canvas-resilience --project=webkit --grep 'canvas capture recovery' --repeat-each=10 --retries=0 --output=test-results/audio-audit/canvas-repeat
       - name: Repeat WebKit lease/reload regression 10 times
-        run: npm run test:video:browser -- recovery --project=webkit --grep "reload during lease renewal keeps archived work restorable" --repeat-each=10 --retries=0
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        run: npm run test:video:browser -- recovery --project=webkit --grep "reload during lease renewal keeps archived work restorable" --repeat-each=10 --retries=0 --output=test-results/audio-audit/lease-repeat
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: audio-eof-test-results
-          path: test-results/video-browser/
+          path: test-results/audio-audit/
           if-no-files-found: ignore
   fnf-input-comparison:
     runs-on: ubuntu-latest

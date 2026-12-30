@@ -524,3 +524,49 @@ it("does not drop the correction for a stale position reported during the seek",
     vi.unstubAllGlobals();
   }
 });
+
+it("allows an explicit user seek to a previously echoed in-range position", () => {
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.useFakeTimers();
+  try {
+    const target = new EventTarget();
+    let time = 0;
+    let writes = 0;
+    Object.defineProperties(target, {
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value;
+          writes++;
+        },
+      },
+      paused: { value: true },
+      loop: { value: false },
+      readyState: { value: 1 },
+      seeking: { value: false },
+      pause: { value: () => {} },
+    });
+    const release = bindTrimPlayback(target as HTMLVideoElement, [
+      { start: 2, end: 6 },
+    ]);
+    try {
+      time = 3;
+      target.dispatchEvent(new Event("seeked"));
+      expect(time).toBe(2);
+      const afterRetry = writes;
+      target.dispatchEvent(new Event("pointerdown"));
+      time = 3;
+      target.dispatchEvent(new Event("seeking"));
+      target.dispatchEvent(new Event("seeked"));
+      vi.advanceTimersByTime(100);
+      expect(time).toBe(3);
+      expect(writes).toBe(afterRetry);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      release();
+    }
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});

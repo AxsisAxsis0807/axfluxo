@@ -18,3 +18,15 @@ export function opusPacketSamples(data: Uint8Array): number {
     throw Error("Opusパケットの長さが不正です。");
   return samples;
 }
+
+/** OpusHead pre-skip in 48 kHz samples, including when sourced from MP4 dOps. */
+export function opusPreSkip(description: AudioDecoderConfig["description"]): number {
+  if (!description) throw Error("Opus音声の初期化情報を確認できません。");
+  const header = ArrayBuffer.isView(description)
+    ? new DataView(description.buffer, description.byteOffset, description.byteLength)
+    : new DataView(description);
+  if (header.byteLength < 19 ||
+      header.getUint32(0) !== 0x4f707573 || header.getUint32(4) !== 0x48656164)
+    throw Error("Opus音声の初期化情報を確認できません。");
+  return header.getUint16(10, true);
+}

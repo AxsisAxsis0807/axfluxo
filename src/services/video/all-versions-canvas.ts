@@ -361,3 +361,30 @@ export function drawReferenceFrame(
   );
   ctx.restore();
 }
+
+/** Flatten the provisional cover background once at the job's output resolution. */
+export function provisionalArtwork(
+  cover: HTMLImageElement,
+  width: number,
+  height: number,
+  style: "local" | "cloud",
+): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d", { alpha: false });
+  if (!ctx) throw Error("カバー画像を描画できません。");
+  ctx.scale(width / 1920, height / 1080);
+  ctx.fillStyle = "black";
+  ctx.fillRect(0, 0, 1920, 1080);
+  if (style === "cloud") {
+    drawBlurredCover(ctx, cover, 1920, 1080, 2150, 1210, 0.7);
+    drawAllVersionsCover(ctx, cover, (1920 - 605) / 2, 130, 605);
+    ctx.fillStyle = "rgba(0,0,0,.48)";
+    ctx.fillRect(96, 842, 1728, 162);
+  } else {
+    drawBlurredCover(ctx, cover, 1920, 1080, 2080, 1200, 0.65);
+    drawAllVersionsCover(ctx, cover, 660, 130, 600);
+  }
+  return canvas;
+}

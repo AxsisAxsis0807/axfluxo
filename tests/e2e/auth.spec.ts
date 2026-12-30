@@ -4,7 +4,9 @@ test.beforeEach(async ({ page }) => {
     route.fulfill({ contentType: "application/json", body: "null" }),
   );
 });
-const api = "https://nbyigfqkweodzlhwdryz.supabase.co/auth/v1";
+const authEndpoint = (suffix: string) => (url: URL) =>
+  url.pathname.startsWith("/auth/v1/") &&
+  (suffix === "**" || url.pathname === `/auth/v1/${suffix}`);
 const user = {
   id: "11111111-1111-4111-8111-111111111111",
   aud: "authenticated",
@@ -32,7 +34,7 @@ test("guest editor persists through registration, confirmation errors, login and
   page,
 }) => {
   const requests: string[] = [];
-  await page.route(`${api}/**`, async (route) => {
+  await page.route(authEndpoint("**"), async (route) => {
     const request = route.request();
     requests.push(request.url());
     if (request.url().includes("/signup")) {
@@ -117,7 +119,7 @@ test("guest editor persists through registration, confirmation errors, login and
 test("reset and resend use the deployed root and show rate limiting", async ({
   page,
 }) => {
-  await page.route(`${api}/**`, async (route) => {
+  await page.route(authEndpoint("**"), async (route) => {
     expect(new URL(route.request().url()).searchParams.get("redirect_to")).toBe(
       new URL("./", page.url()).href,
     );
@@ -153,7 +155,7 @@ test("reset and resend use the deployed root and show rate limiting", async ({
 test("recovery callback opens password form and removes URL credentials", async ({
   page,
 }) => {
-  await page.route(`${api}/**`, async (route) => {
+  await page.route(authEndpoint("**"), async (route) => {
     if (route.request().method() === "PUT")
       expect(route.request().postDataJSON().password).toBe("new-password-123");
     return route.fulfill({ json: user });
@@ -193,7 +195,7 @@ test("expired confirmation links allow returning to guest editing", async ({
 test("email confirmation callback restores a signed-in account", async ({
   page,
 }) => {
-  await page.route(`${api}/user`, (route) => route.fulfill({ json: user }));
+  await page.route(authEndpoint("user"), (route) => route.fulfill({ json: user }));
   await page.goto(
     "./#access_token=test-access-token&refresh_token=test-refresh-token&expires_in=3600&token_type=bearer&type=signup",
   );

@@ -408,9 +408,23 @@ test("Version handles snap in CSS pixels, release, disable snap and stay between
   await expect(field).toHaveValue("29.999999,30");
 });
 
+test("finishing waveform analysis keeps the Version boundary action in place", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await open(page);
+  const add = page.getByRole("button", { name: "Version境界を追加", exact: true });
+  const cancel = page.getByRole("button", { name: "波形解析をキャンセル", exact: true });
+  await expect(cancel).toBeVisible();
+  const documentTop = () => add.evaluate((button) => button.getBoundingClientRect().top + window.scrollY);
+  const before = await documentTop();
+
+  await expect(page.getByText("音声波形の解析完了", { exact: true })).toBeVisible({ timeout: 35000 });
+  await expect(cancel).toHaveCount(0);
+  expect(await documentTop()).toBeCloseTo(before, 1);
+});
+
 test("three direct boundaries persist through move, nearest deletion and trim panel reopening", async ({
   page,
-}) => {
+}, testInfo) => {
   test.setTimeout(90000);
   await open(page);
   const timeline = page.getByTestId("video-timeline");
@@ -467,6 +481,32 @@ test("three direct boundaries persist through move, nearest deletion and trim pa
   });
   await expect(field).toHaveValue("10,21,30");
   await seek(21.05);
+  const inputEvents: Record<string, unknown>[] = [];
+  await page.exposeFunction("recordBoundaryInput", (event: Record<string, unknown>) => {
+    inputEvents.push(event);
+  });
+  await page.evaluate(() => {
+    const record = (window as unknown as {
+      recordBoundaryInput: (event: Record<string, unknown>) => Promise<void>;
+    }).recordBoundaryInput;
+    for (const type of ["pointerdown", "pointerup", "click", "dblclick", "seeking", "seeked"]) {
+      document.addEventListener(type, (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        const pointer = event instanceof MouseEvent ? event : null;
+        const hit = pointer ? document.elementFromPoint(pointer.clientX, pointer.clientY) : null;
+        void record({
+          type,
+          at: performance.now(),
+          target: target?.tagName,
+          label: target?.closest("button")?.textContent?.trim(),
+          hit: hit?.tagName,
+          hitLabel: hit?.closest("button")?.textContent?.trim(),
+          detail: pointer?.detail,
+          playhead: document.querySelector('[aria-label="中央プレイヘッド時刻"]')?.textContent,
+        });
+      }, { capture: true });
+    }
+  });
   await page
     .getByRole("button", { name: "Version境界を削除", exact: true })
     .click();
@@ -474,7 +514,15 @@ test("three direct boundaries persist through move, nearest deletion and trim pa
   await page
     .getByRole("button", { name: "Version境界を追加", exact: true })
     .click();
-  await expect(field).toHaveValue("10,21.05,30");
+  try {
+    await expect(field).toHaveValue("10,21.05,30");
+  } catch (error) {
+    await testInfo.attach("boundary-input-events", {
+      body: JSON.stringify(inputEvents, null, 2),
+      contentType: "application/json",
+    });
+    throw error;
+  }
   // Closing and reopening retains timeline state within the editing session.
   await page.getByRole("button", { name: "切り取り", exact: true }).click();
   await page.getByRole("button", { name: "切り取り", exact: true }).click({ timeout: 35000 });

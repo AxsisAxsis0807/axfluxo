@@ -56,6 +56,7 @@ export function allVersionsShortJob(
     width,
     height,
     timestamped: true,
+    requireTimedMp4: true,
     audioFadeOutSeconds: Math.min(duration, SHORT_AUDIO_FADE_SECONDS),
     pieces: [
       {

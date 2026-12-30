@@ -21,13 +21,25 @@ import { audioFadeGain, type LocalEncodeJob } from "./local-encode";
 import { inspectTimedAudio, localAudioRate, timedAudio, type AudioIntervalPlan } from "./local-timed-audio";
 import { setEncodeReport } from "./local-encode-diagnostics";
 import { aacPacketStartSample, localAudioBitrate } from "./local-timed-aac";
-import { opusPacketSamples } from "./local-timed-opus";
+import { opusPacketSamples, opusPreSkip } from "./local-timed-opus";
 import { validateLocalOutput } from "./local-output";
+import { advancePcmClock, createAudioPacketTrace } from "./local-audio-clock";
+import { createOpfsOutput } from "./opfs-output";
 
 const fps = 60;
 const samplesPerFrame = localAudioRate / fps;
 const videoBitrate = 8_000_000;
 const maxBytes = 256 * 1024 * 1024;
+
+export async function probeTimedCodecPair(
+  width: number, height: number, video: "avc" | "vp9", audio: "aac" | "opus",
+) {
+  const support = await Promise.all([
+    canEncodeVideo(video, { width, height, frameRate: fps, bitrate: videoBitrate, latencyMode: "quality" }),
+    canEncodeAudio(audio, { sampleRate: localAudioRate, numberOfChannels: 2, bitrate: localAudioBitrate }),
+  ]);
+  return support.every(Boolean);
+}
 
 export async function encodeTimedLocal(
   job: LocalEncodeJob,
@@ -35,34 +47,15 @@ export async function encodeTimedLocal(
   status: (message: string) => void,
   progress: (fraction: number) => void,
   pauseIfDue: (duration: number) => Promise<void> | undefined,
+  opfsLimit?: number,
 ) {
   signal.throwIfAborted();
-  const videoOptions = {
-    width: job.width,
-    height: job.height,
-    frameRate: fps,
-    bitrate: videoBitrate,
-    latencyMode: "quality" as const,
-  };
-  const audioOptions = {
-    sampleRate: localAudioRate,
-    numberOfChannels: 2,
-    bitrate: localAudioBitrate,
-  };
-  // Prefer the existing Safari-compatible codec pair. Chromium on platforms
-  // without an AAC encoder uses the same VP9/Opus MP4 pair as MediaRecorder.
+  setEncodeReport({ state: "running", stage: "codec-check" });
   status("書き出し形式を確認中…");
-  const codecs = await Promise.all([
-    canEncodeVideo("avc", videoOptions),
-    canEncodeAudio("aac", audioOptions),
-  ]).then(async ([avc, aac]) => {
-    if (avc && aac) return ["avc", "aac"] as const;
-    const [vp9, opus] = await Promise.all([
-      canEncodeVideo("vp9", videoOptions),
-      canEncodeAudio("opus", audioOptions),
-    ]);
-    return vp9 && opus ? (["vp9", "opus"] as const) : null;
-  });
+  const codecs = await probeTimedCodecPair(job.width, job.height, "avc", "aac")
+    ? ["avc", "aac"] as const
+    : await probeTimedCodecPair(job.width, job.height, "vp9", "opus")
+      ? ["vp9", "opus"] as const : null;
   signal.throwIfAborted();
   if (!codecs)
     throw Error(
@@ -74,22 +67,24 @@ export async function encodeTimedLocal(
     throw Error("音源間の無音秒数が不正です。");
 
   let elapsed = 0;
+  const gapSamples = Math.round(gap * localAudioRate);
   const pieces = job.pieces.map((piece, index) => {
-    if (index) elapsed += gap;
-    const startSample = Math.round(elapsed * localAudioRate);
+    const offset = index * gapSamples;
+    const startSample = Math.round(elapsed * localAudioRate) + offset;
     elapsed += piece.end - piece.start;
-    const endSample = Math.round(elapsed * localAudioRate);
+    const endSample = Math.round(elapsed * localAudioRate) + offset;
     return { ...piece, startSample, endSample };
   });
-  const totalSamples = Math.round(elapsed * localAudioRate);
+  const totalSamples = pieces.at(-1)?.endSample ?? 0;
   const total = totalSamples / localAudioRate;
   if (
-    !Number.isFinite(total) ||
+    !Number.isSafeInteger(totalSamples) ||
     total <= 0 ||
     pieces.some((p) => p.endSample <= p.startSample)
   )
     throw Error("書き出し区間が短すぎるか、時刻が不正です。");
 
+  setEncodeReport({ state: "running", stage: "audio-preflight" });
   // Preflight every input before allocating the expensive video encoder.
   // Files/URLs are opened one at a time; no decoded audio is retained.
   const sourceFor = async (piece: (typeof pieces)[number]) =>
@@ -128,6 +123,7 @@ export async function encodeTimedLocal(
 
   status("音声エンコーダーの時刻を確認中…");
   let nextAacSample = codecs[1] === "aac" ? await aacPacketStartSample() : 0;
+  const initialAacSample = nextAacSample;
   let nextOpusSample: number | undefined;
   signal.throwIfAborted();
   const createCanvas = (readback: boolean) => {
@@ -144,6 +140,7 @@ export async function encodeTimedLocal(
     }
     return { element, context };
   };
+  setEncodeReport({ state: "running", stage: "output-setup" });
   let { element: canvas, context: ctx } = createCanvas(false);
   let pixelReadback = false;
   let pieceIndex = 0;
@@ -154,7 +151,31 @@ export async function encodeTimedLocal(
   const media = document.createElement("video");
   const chunks: Blob[] = [];
   let bytes = 0;
-  const target = new StreamTarget(
+  let storage: Awaited<ReturnType<typeof createOpfsOutput>>;
+  let output: Output | undefined;
+  let audioEncoder: Output | undefined;
+  let handedOff = false;
+  let activeInput: Input | undefined;
+  let cancellation: Promise<void> | undefined;
+  let abortAttached = false;
+  const abort = () => {
+    activeInput?.dispose();
+    void storage?.stopWriting();
+    cancellation ??= Promise.all([
+      output?.cancel().catch(() => {}) ?? Promise.resolve(),
+      audioEncoder?.cancel().catch(() => {}) ?? Promise.resolve(),
+    ]).then(() => {});
+  };
+  // OPFS creation, encoder setup, and the encode itself share one cleanup.
+  // A throw before the first sample must still abort the writer, delete only
+  // the unfinished file, release its Web Lock, and drop the canvas.
+  try {
+    if (opfsLimit !== undefined) storage = await createOpfsOutput(signal, opfsLimit, ramFallback =>
+      setEncodeReport({ state: "running", ramFallback }));
+  setEncodeReport({ state: "running", outputStorage: storage ? "OPFS" : "RAM",
+    ...(opfsLimit === undefined ? { ramFallback: "not-requested" as const } : {}) });
+  const bytesWritten = () => storage?.bytes ?? bytes;
+  const target = storage?.target ?? new StreamTarget(
     new WritableStream({
       write({ position, data }) {
         const end = position + data.byteLength;
@@ -190,7 +211,7 @@ export async function encodeTimedLocal(
     }),
     { chunked: true, chunkSize: 1024 * 1024 },
   );
-  const output = new Output({
+  output = new Output({
     format: new Mp4OutputFormat({ fastStart: false }),
     target,
   });
@@ -222,10 +243,13 @@ export async function encodeTimedLocal(
   // The audio-only target lets Mediabunny manage native priming and backpressure.
   let audioPackets = Promise.resolve();
   let audioError: unknown;
+  const nativeAudioTrace = createAudioPacketTrace();
+  const authoredAudioTrace = createAudioPacketTrace();
   const audio = new AudioSampleSource({
     codec: codecs[1],
     bitrate: localAudioBitrate,
     onEncodedPacket(packet, metadata) {
+      nativeAudioTrace.record(packet.timestamp, packet.duration);
       if (codecs[1] === "aac") {
         // AAC-LC access units contain 1024 PCM samples. Some WebKit backends
         // report discontinuous chunk timestamps for consecutive units. Keep
@@ -241,7 +265,11 @@ export async function encodeTimedLocal(
         // WebKit can repeat its final chunk timestamp while draining Opus.
         // Advance by encoded samples instead of muxing several packets at the
         // same time, which gives all but one a zero MP4 duration.
-        const first = nextOpusSample ?? Math.round(packet.timestamp * localAudioRate);
+        // Anchor the first packet to the actual decoder pre-skip, not
+        // WebCodecs' first reported timestamp. Mediabunny's MP4 dOps
+        // defaults to 312 samples if the encoder omits OpusHead.
+        const description = metadata?.decoderConfig?.description;
+        const first = nextOpusSample ?? -(description ? opusPreSkip(description) : 312);
         const samples = opusPacketSamples(packet.data);
         nextOpusSample = first + samples;
         packet = packet.clone({
@@ -251,6 +279,7 @@ export async function encodeTimedLocal(
       }
       const duration = Math.min(packet.duration, total - packet.timestamp);
       if (duration <= 0) return;
+      authoredAudioTrace.record(packet.timestamp, duration);
       audioPackets = audioPackets
         .then(() =>
           audioTrack.add(
@@ -263,7 +292,7 @@ export async function encodeTimedLocal(
         });
     },
   });
-  const audioEncoder = new Output({
+  audioEncoder = new Output({
     format:
       codecs[1] === "aac" ? new AdtsOutputFormat() : new OggOutputFormat(),
     target: new NullTarget(),
@@ -273,22 +302,14 @@ export async function encodeTimedLocal(
   let frame = 0;
   let audioCursor = 0;
   let audioWrittenEnd = 0;
-  let activeInput: Input | undefined;
-  let cancellation: Promise<void> | undefined;
-  const abort = () => {
-    activeInput?.dispose();
-    cancellation ??= Promise.all([
-      output.cancel().catch(() => {}),
-      audioEncoder.cancel().catch(() => {}),
-    ]).then(() => {});
-  };
+  abortAttached = true;
   signal.addEventListener("abort", abort, { once: true });
   const writeAudio = async (sample: AudioSample) => {
-    const end =
-      Math.round(sample.timestamp * localAudioRate) + sample.numberOfFrames;
+    let end: number;
     let faded: AudioSample | undefined;
     try {
       stage = "audio-add";
+      end = advancePcmClock(audioWrittenEnd, totalSamples, sample.timestamp, sample.numberOfFrames, localAudioRate);
       const fade = job.audioFadeOutSeconds;
       if (fade && end / localAudioRate > total - fade) {
         const frames = sample.numberOfFrames;
@@ -350,7 +371,7 @@ export async function encodeTimedLocal(
           previous.width = previous.height = 0;
           pixelReadback = true;
           console.info("[AxFluxo] canvas capture switched to pixel readback", {
-            piece: pieceIndex + 1, frame, fps, bytes, chunks: chunks.length,
+            piece: pieceIndex + 1, frame, fps, bytes: bytesWritten(), chunks: chunks.length,
           });
           if (ctx.isContextLost?.()) throw Error("Canvas context lost");
           job.draw(ctx, media, seconds);
@@ -435,6 +456,8 @@ export async function encodeTimedLocal(
     }
     signal.throwIfAborted();
     stage = "finalize";
+    if (audioWrittenEnd !== totalSamples)
+      throw Error(`音声時刻の終端が指定区間に一致しません（${audioWrittenEnd}/${totalSamples} samples）。`);
     video.close();
     if (codecs[1] === "aac" || codecs[1] === "opus") {
       // Native AAC and Opus encoders may retain trailing input on flush. Feed a
@@ -462,39 +485,55 @@ export async function encodeTimedLocal(
     await output.finalize();
     if (videoError || encodedFrames.includes(0))
       throw Error("完成動画のフレーム時刻に欠落または重複があります。");
-    const blob = new Blob(chunks, { type: "video/mp4" });
+    const stored = await storage?.finish();
+    const blob = stored?.blob ?? new Blob(chunks, { type: "video/mp4" });
     chunks.length = 0;
     canvas.width = canvas.height = 0;
     stage = "validate";
     status("完成MP4の音声と映像を検査中…");
-    await validateLocalOutput(blob, signal, { duration: total });
+    await validateLocalOutput(blob, signal, { duration: total, videoFrameRate: fps });
+    setEncodeReport({ state: "running", stage: "validated", outputBytes: blob.size, frames: frame, audioSamples: totalSamples });
+    handedOff = true;
     return {
       blob,
+      ...(stored && storage ? { opfs: stored.opfs, discard: storage.discard } : {}),
       filename: job.filename.replace(/\.(mp4|webm)$/i, "") + ".mp4",
       note: tailSeconds > 0
         ? `音声末尾の時刻差 ${(tailSeconds * 1000).toFixed(2)}ms を無音で補正（指定尺を維持）`
         : undefined,
     };
   } catch (error) {
+    setEncodeReport({ state: "running", stage });
     signal.throwIfAborted();
     const details = {
       stage, piece: pieceIndex + 1, pieces: pieces.length,
       frame, fps, seconds: frame / fps, audioCursor, audioWrittenEnd, totalSamples,
-      width: canvas.width, height: canvas.height, bytes,
+      audioCodec: codecs[1], initialAacSample, nextAacSample,
+      nativeAudio: nativeAudioTrace.snapshot(), authoredAudio: authoredAudioTrace.snapshot(),
+      width: canvas.width, height: canvas.height, bytes: bytesWritten(),
+      peakPendingWriteBytes: storage?.peakPendingBytes,
       chunks: chunks.length, pixelReadback,
       decoder: plans[pieceIndex]?.decoder ?? "streaming",
       frameAddMs: Math.round(frameAddMs), frameAddMaxMs: Math.round(frameAddMaxMs),
       elapsedMs: Math.round(performance.now() - started),
       visibility: document.visibilityState,
     };
-    console.error("[AxFluxo] timed export failed", details, error);
+    console.error("[AxFluxo] timed export failed", JSON.stringify(details), error);
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`${reason} [${stage}; piece ${pieceIndex + 1}/${pieces.length}; frame ${frame}; ${fps}fps; ${bytes} bytes; ${pixelReadback ? "pixels" : "canvas"}]`, { cause: error });
+    throw new Error(`${reason} [${stage}; piece ${pieceIndex + 1}/${pieces.length}; frame ${frame}; ${fps}fps; ${bytesWritten()} bytes; ${pixelReadback ? "pixels" : "canvas"}]`, { cause: error });
+  }
   } finally {
-    signal.removeEventListener("abort", abort);
-    if (output.state !== "finalized") {
-      abort();
-      await cancellation;
+    if (abortAttached) signal.removeEventListener("abort", abort);
+    if (storage) setEncodeReport({
+      state: "running", outputStorage: "OPFS",
+      peakPendingWriteBytes: storage.peakPendingBytes,
+    });
+    if (!handedOff) {
+      if (output && output.state !== "finalized") {
+        abort();
+        await cancellation;
+      }
+      await storage?.discard().catch(() => {});
     }
     chunks.length = 0;
     canvas.width = canvas.height = 0;

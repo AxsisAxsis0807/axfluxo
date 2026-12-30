@@ -398,6 +398,27 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
           job = deferredV4Showcase(cover,title,false)(source,0,1,"portrait","V4.mp4");
           return [job.width,job.height,job.audioFadeOutSeconds,job.requireTimedMp4];
         };
+        window.encodeThreeLayouts = async () => {
+          const jobs = await buildLocalJobs({
+            mode: "all-versions", cover: cover.src, names: "Integration", ranges: [],
+            sources: [{ ...source, file: wav(2) }],
+            short: { sourceId: source.id, title: "Integration", start: 0, end: 1 },
+            musicShowcase: { version: 2, title, individual: true },
+          });
+          const links = [];
+          for (const [index, candidate] of jobs.entries()) {
+            const signal = AbortSignal.timeout(60000);
+            const result = await encodeLocal(candidate, undefined, signal, false,
+              { processing: 0 }, () => {}, undefined, 512 * 1024 * 1024);
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(result.blob);
+            link.download = "layout-" + index + ".mp4";
+            link.textContent = link.download;
+            document.body.append(link);
+            links.push({ name: link.download, opfs: !!result.opfs });
+          }
+          return links;
+        };
         window.startFontWaiters = () => {
           const other = deferredV4Showcase(cover,title,false)(source,0,1,"portrait","other.mp4");
           const controls = [new AbortController(),new AbortController(),new AbortController()];
@@ -644,6 +665,37 @@ test("deferred V4 preparation fails closed and retries the same job after Arimo 
   const afterLateResponse = await prepare();
   expect(afterLateResponse.fonts).toEqual([["400","loaded"],["700","loaded"]]);
   expect(afterLateResponse.identical).toBe(true);
+
+  const layouts = await page.evaluate(() => (window as unknown as {
+    encodeThreeLayouts(): Promise<{ name: string; opfs: boolean }[]>;
+  }).encodeThreeLayouts());
+  expect(layouts).toHaveLength(3);
+  const files = await mkdtemp(join(tmpdir(), "ax-layout-mp4-"));
+  try {
+    for (const [index, { name, opfs }] of layouts.entries()) {
+      const pending = page.waitForEvent("download");
+      await page.getByRole("link", { name }).click();
+      const path = join(files, name);
+      await (await pending).saveAs(path);
+      const probe = JSON.parse(execFileSync("ffprobe", [
+        "-v", "error", "-show_streams", "-count_frames", "-of", "json", path,
+      ], { encoding: "utf8" }));
+      const video = probe.streams.find((track: { codec_type: string }) => track.codec_type === "video");
+      const audio = probe.streams.find((track: { codec_type: string }) => track.codec_type === "audio");
+      expect(video).toMatchObject({
+        width: index === 1 ? 1080 : 1920,
+        height: index === 1 ? 1920 : 1080,
+        nb_read_frames: "60",
+      });
+      expect(audio).toMatchObject({ sample_rate: "48000", channels: 2 });
+      expect(Number(video.duration)).toBeCloseTo(1, 3);
+      expect(Number(audio.duration)).toBeCloseTo(1, 3);
+      execFileSync("ffmpeg", ["-v", "error", "-xerror", "-i", path, "-f", "null", "-"]);
+      console.log("LAYOUT_OUTPUT", JSON.stringify({ index, opfs, video: video.codec_name, audio: audio.codec_name }));
+    }
+  } finally {
+    await rm(files, { recursive: true, force: true });
+  }
 
   const pcm = () => page.evaluate(() => (window as unknown as {
     pcmAuditState: () => {calls:number;real:boolean;entries:[string,string?][]};

@@ -1,7 +1,15 @@
+import type { OpfsOutputReference } from "./opfs-output";
 import type { LocalEncodeJob } from "./local-encode";
 import type { CloudLocalRecipe, RecoverableLocalJob } from "./cloud-local-job";
 export type ExportState =
   "queued" | "preparing" | "rendering" | "completed" | "failed" | "cancelled";
+export type ExportResult = {
+  blob: Blob;
+  filename: string;
+  note?: string;
+  opfs?: OpfsOutputReference;
+  discard?: () => Promise<void>;
+};
 export type ExportEntry = {
   id: string;
   interrupted?: boolean;
@@ -18,7 +26,7 @@ export type ExportEntry = {
   cloudRecovery?: CloudLocalRecipe;
   recovery?: LocalEncodeJob["recovery"];
   rest: boolean;
-  result?: { blob: Blob; filename: string; note?: string };
+  result?: Omit<ExportResult, "discard">;
   error?: string;
 };
 export type ExportRunner = (
@@ -26,14 +34,15 @@ export type ExportRunner = (
   signal: AbortSignal,
   rest: boolean,
   update: (progress: number, message: string) => void,
-) => Promise<{ blob: Blob; filename: string; note?: string }>;
+  remainingOutputBytes: number,
+) => Promise<ExportResult>;
 const activeStates = new Set<ExportState>(["preparing", "rendering"]);
 /** One slot is held through cancellation cleanup. Components never own the runner. */
 export class ExportQueue {
   private entries: ExportEntry[] = [];
   private pendingAdmissions = new Set<string>();
   private listeners = new Set<() => void>();
-  private running: { id: string; control: AbortController } | undefined;
+  private running: { id: string; control: AbortController; resumeRequested: boolean } | undefined;
   private snapshot = { entries: this.entries, paused: false };
   constructor(
     private run: ExportRunner,
@@ -154,6 +163,7 @@ export class ExportQueue {
     this.publish();
   }
   pause(interrupt = false) {
+    if (this.running) this.running.resumeRequested = false;
     this.snapshot = { ...this.snapshot, paused: true };
     this.publish();
     if (interrupt)
@@ -162,6 +172,8 @@ export class ExportQueue {
       );
   }
   resume() {
+    // A foreground return can arrive before the aborted runner releases its slot.
+    if (this.running?.control.signal.aborted) this.running.resumeRequested = true;
     this.entries = this.entries.map((entry) =>
       entry.state === "failed" && entry.interrupted && entry.input
         ? {
@@ -193,7 +205,9 @@ export class ExportQueue {
     const entry = this.entries.find((j) => j.state === "queued");
     if (!entry?.input || this.isPendingAdmission(entry.id)) return;
     const control = new AbortController();
-    this.running = { id: entry.id, control };
+    const attempt = { id: entry.id, control, resumeRequested: false };
+    this.running = attempt;
+    let acceptingProgress = true;
     this.change(entry.id, {
       state: "preparing",
       message: "素材を準備しています…",
@@ -204,33 +218,47 @@ export class ExportQueue {
         control.signal,
         entry.rest,
         (progress, message) => {
-          if (!control.signal.aborted)
+          if (acceptingProgress && this.running === attempt && !control.signal.aborted &&
+              this.entries.some(j => j.id === entry.id && activeStates.has(j.state)))
             this.change(entry.id, {
               state: "rendering",
               progress: Math.max(0, Math.min(1, progress)),
               message,
             });
         },
+        this.outputBudget - retained,
       );
+      acceptingProgress = false;
+      if (control.signal.aborted) await result.discard?.().catch(() => {});
       control.signal.throwIfAborted();
+      const { discard: _discard, ...completed } = result;
+      void _discard;
       this.change(entry.id, {
         state: "completed",
-        result,
+        result: completed,
         filename: result.filename,
         progress: 1,
         message: result.note ? `完了・保存できます。 ${result.note}` : "完了・保存できます",
         input: undefined,
       });
     } catch (error) {
-      if (this.entries.find((j) => j.id === entry.id)?.state !== "cancelled")
-        this.change(entry.id, {
+      acceptingProgress = false;
+      if (this.entries.find((j) => j.id === entry.id)?.state !== "cancelled") {
+        if (control.signal.aborted && attempt.resumeRequested && !this.snapshot.paused) {
+          this.change(entry.id, {
+            state: "queued", interrupted: false, progress: 0, error: undefined,
+            message: "再試行待ち",
+          });
+        } else this.change(entry.id, {
           state: "failed",
           interrupted: control.signal.aborted,
           message: "失敗",
           error:
             error instanceof Error ? error.message : "書き出しに失敗しました。",
         });
+      }
     } finally {
+      acceptingProgress = false;
       this.running = undefined;
       void this.pump();
       this.publish();

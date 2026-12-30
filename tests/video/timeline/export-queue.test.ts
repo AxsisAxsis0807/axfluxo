@@ -16,8 +16,15 @@ const result = { filename: "done.mp4", blob: new Blob(["result"]) };
 describe("automatic export queue", () => {
   it("holds staged reservations until commit and discards only rejected admissions", async () => {
     const calls: string[] = [];
-    const queue = new ExportQueue(async input => { calls.push(input.filename); return result; });
-    const rejected = queue.enqueue([job("rejected-a"), job("rejected-b")], false, true);
+    const queue = new ExportQueue(async (input) => {
+      calls.push(input.filename);
+      return result;
+    });
+    const rejected = queue.enqueue(
+      [job("rejected-a"), job("rejected-b")],
+      false,
+      true,
+    );
     const accepted = queue.enqueue([job("accepted")], false, true);
     expect(calls).toEqual([]);
     queue.cancel(rejected[0]);
@@ -25,7 +32,7 @@ describe("automatic export queue", () => {
     queue.resume();
     expect(calls).toEqual([]);
     queue.settleAdmission(rejected, false);
-    expect(queue.getSnapshot().entries.map(e => e.id)).toEqual(accepted);
+    expect(queue.getSnapshot().entries.map((e) => e.id)).toEqual(accepted);
     expect(calls).toEqual([]);
     queue.settleAdmission(accepted, true);
     await settle();
@@ -141,4 +148,43 @@ describe("automatic export queue", () => {
     ]);
     expect(queue.getSnapshot().paused).toBe(true);
   });
+});
+
+it("passes the actual OPFS remainder and restores the pause at exactly 512 MiB", async () => {
+  const MiB = 1024 * 1024;
+  const limits: number[] = [];
+  const queue = new ExportQueue(
+    async (input, _signal, _rest, _update, limit) => {
+      limits.push(limit);
+      const size = (input.filename === "first" ? 255 : 257) * MiB;
+      // The queue only reads the File's size. The browser audit exercises real storage.
+      return { ...result, blob: { size } as Blob };
+    },
+    12,
+    512 * MiB,
+    256 * MiB,
+  );
+  queue.enqueue([job("first"), job("second"), job("waiting")], false);
+  await settle();
+  expect(limits).toEqual([512 * MiB, 257 * MiB]);
+  const { entries, paused } = queue.getSnapshot();
+  expect(paused).toBe(true);
+  expect(entries.map((entry) => entry.state)).toEqual([
+    "completed",
+    "completed",
+    "queued",
+  ]);
+  const restored = new ExportQueue(
+    async () => {
+      throw Error("Unexpected job");
+    },
+    12,
+    512 * MiB,
+    256 * MiB,
+  );
+  restored.restore(entries);
+  restored.resume();
+  expect(restored.getSnapshot().paused).toBe(true);
+  restored.remove(entries[1].id);
+  expect(restored.getSnapshot().entries[0].result?.blob.size).toBe(255 * MiB);
 });

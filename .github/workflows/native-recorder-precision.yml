@@ -1,0 +1,33 @@
+name: Native recorder precision audit
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+permissions:
+  contents: read
+concurrency:
+  group: native-recorder-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  precision:
+    if: github.event.pull_request.number == 60 && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npx playwright install --with-deps chrome webkit
+      - run: npm run test:video:browser -- native-recorder-precision --retries=0 --workers=1 --output=test-results/native-recorder
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-recorder-precision
+          path: test-results/native-recorder/
+          retention-days: 7

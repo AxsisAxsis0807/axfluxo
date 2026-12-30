@@ -1,3 +1,5 @@
+import { setEncodeReport } from "./local-encode-diagnostics";
+import { releaseSavedOpfsOutput } from "./opfs-output";
 import { ExportQueue, type ExportEntry } from "./export-queue";
 import { encodeLocal, TIMED_MP4_UNAVAILABLE, usesTimedLocalEncoding } from "./local-encode";
 import type { RecoverableLocalJob } from "./cloud-local-job";
@@ -18,7 +20,7 @@ export function allowExportAudio(): Promise<void> {
   }
 }
 export const localExportQueue = new ExportQueue(
-  async (job, signal, rest, update) => {
+  async (job, signal, rest, update, remainingOutputBytes) => {
     if (!isUnlocked(sessionStorage)) {
       localExportQueue.pause();
       throw Error("簡易ロックを解除して再試行してください。");
@@ -34,7 +36,10 @@ export const localExportQueue = new ExportQueue(
     const urls: string[] = [];
     try {
       const legacyRecorder = !usesTimedLocalEncoding(job);
-      if (job.requireTimedMp4 && legacyRecorder) throw Error(TIMED_MP4_UNAVAILABLE);
+      if (job.requireTimedMp4 && legacyRecorder) {
+        setEncodeReport({ route: "WebCodecs", state: "failed", stage: "api-check", failure: "APIが非対応" });
+        throw Error(TIMED_MP4_UNAVAILABLE);
+      }
       if (legacyRecorder) audio ??= new AudioContext();
       if (legacyRecorder && audio?.state !== "running") {
         update(0, "音声処理を許可してください");
@@ -73,6 +78,9 @@ export const localExportQueue = new ExportQueue(
       let message = "端末内で処理中",
         progress = 0,
         lastUpdate = 0;
+      const opfsLimit = persistenceEnabled &&
+        (job.recovery?.project.mode === "all-versions" || job.cloudRecovery?.kind === "all-versions")
+        ? remainingOutputBytes : undefined;
       const result = await encodeLocal(
         owned,
         audio,
@@ -91,10 +99,16 @@ export const localExportQueue = new ExportQueue(
         (value) => {
           progress = value;
         },
+        opfsLimit,
       );
-      if (persistenceEnabled) await renewRecoveryLease();
-      signal.throwIfAborted();
-      return result;
+      try {
+        if (persistenceEnabled) await renewRecoveryLease();
+        signal.throwIfAborted();
+        return result;
+      } catch (error) {
+        await result.discard?.().catch(() => {});
+        throw error;
+      }
     } finally {
       urls.forEach(URL.revokeObjectURL);
     }
@@ -139,6 +153,8 @@ export const subscribeRecovery = (listener: () => void) => {
   };
 };
 export const getRecoveryError = () => recoveryFailure;
+let restoredOutputs = 0;
+export const getRestoredOutputCount = () => restoredOutputs;
 function setRecoveryError(message: string) {
   recoveryFailure = message;
   recoveryListeners.forEach((listener) => listener());
@@ -154,36 +170,98 @@ export function flushExportRecovery() {
   return persistenceTail;
 }
 
+const RECOVERY_TIMEOUT_MS = 90_000;
+const RECOVERY_TIMEOUT_MESSAGE =
+  "書き出しデータの復旧が応答していません。保存済みデータは削除していません。";
+type RecoveryAttempt = { controller: AbortController };
+let activeRecovery: RecoveryAttempt | undefined;
+
+function releaseUnownedEntries(entries: readonly ExportEntry[]) {
+  return Promise.all(
+    entries.map((entry) =>
+      entry.result?.blob
+        ? releaseSavedOpfsOutput(entry.result.blob)
+        : Promise.resolve(),
+    ),
+  );
+}
+
 function initializeExportRecovery() {
-  return (initialized ??= (async () => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        const error = Error("書き出しデータの復旧が応答していません。保存済みデータは削除していません。");
-        controller.abort(error);
-        reject(error);
-      }, 90_000);
-      void (async () => {
-        await acquireStartupRecoveryLease(signal, () => {});
-        const entries = await loadExportEntries();
-        signal.throwIfAborted();
-        const wasPaused = localExportQueue.getSnapshot().paused;
-        localExportQueue.restore(entries);
-        // Restoring existing rows is a read of the queue. A pause/resume that
-        // leaves all rows intact does not need an IDB write or asset collection.
-        lastPublishedEntries = [...entries];
-        restored = true;
-        persistenceEnabled = true;
-        setRecoveryError("");
-        if (!wasPaused) localExportQueue.resume();
-      })().then(resolve, reject).finally(() => clearTimeout(timer));
-    });
-  })().catch((error) => {
-    initialized = undefined;
-    setRecoveryError(recoveryMessage(error));
-    throw error;
-  }));
+  if (initialized) return initialized;
+  const attempt: RecoveryAttempt = { controller: new AbortController() };
+  const signal = attempt.controller.signal;
+  activeRecovery = attempt;
+  const superseded = () => activeRecovery !== attempt || signal.aborted;
+  let handedOff = false;
+  let pendingEntries: ExportEntry[] | undefined;
+  const work = (async () => {
+    const timer = setTimeout(() => {
+      if (activeRecovery === attempt)
+        attempt.controller.abort(Error(RECOVERY_TIMEOUT_MESSAGE));
+    }, RECOVERY_TIMEOUT_MS);
+    try {
+      await acquireStartupRecoveryLease(signal, () => {});
+      pendingEntries = await loadExportEntries(signal);
+      // Ownership stays with this attempt until restore. A timed-out or
+      // replaced attempt must not publish into a newer queue.
+      if (!pendingEntries || superseded())
+        throw signal.reason ?? Error(RECOVERY_TIMEOUT_MESSAGE);
+      void collectOrphanedExportOutputs().catch(reportCollectionFailure);
+      if (superseded()) throw signal.reason ?? Error(RECOVERY_TIMEOUT_MESSAGE);
+      const wasPaused = localExportQueue.getSnapshot().paused;
+      if (superseded()) throw signal.reason ?? Error(RECOVERY_TIMEOUT_MESSAGE);
+      const entries = pendingEntries;
+      localExportQueue.restore(entries);
+      handedOff = true;
+      pendingEntries = undefined;
+      restoredOutputs = entries.filter((entry) => entry.result).length;
+      // Restoring existing rows is a read of the queue. A pause/resume that
+      // leaves all rows intact does not need an IDB write or asset collection.
+      lastPublishedEntries = [...entries];
+      restored = true;
+      persistenceEnabled = true;
+      setRecoveryError("");
+      if (!wasPaused) localExportQueue.resume();
+    } finally {
+      clearTimeout(timer);
+      if (!handedOff && pendingEntries) {
+        const abandoned = pendingEntries;
+        pendingEntries = undefined;
+        // Releasing the lock must not replace the failure that caused cleanup.
+        await releaseUnownedEntries(abandoned).catch(() => {});
+      }
+    }
+  })();
+  const promise = new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      // A newer attempt owns the queue and the visible error. Do not overwrite it.
+      if (activeRecovery === attempt) {
+        activeRecovery = undefined;
+        if (initialized === promise) initialized = undefined;
+        setRecoveryError(recoveryMessage(error));
+      }
+      reject(error);
+    };
+    const onAbort = () =>
+      fail(signal.reason ?? Error(RECOVERY_TIMEOUT_MESSAGE));
+    signal.addEventListener("abort", onAbort);
+    void work.then(() => {
+      if (settled) return;
+      if (superseded()) {
+        fail(signal.reason ?? Error(RECOVERY_TIMEOUT_MESSAGE));
+        return;
+      }
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, fail);
+  });
+  initialized = promise;
+  return promise;
 }
 
 export async function discoverExportRecovery(signal: AbortSignal, explicitRetry = false) {
@@ -197,7 +275,10 @@ export async function discoverExportRecovery(signal: AbortSignal, explicitRetry 
     const count = await countStoredExportEntries();
     signal.throwIfAborted();
     if (count) await initializeExportRecovery();
-    else if (!initialized) setRecoveryError("");
+    else if (!initialized) {
+      setRecoveryError("");
+      void collectOrphanedExportOutputs().catch(reportCollectionFailure);
+    }
   } catch (error) {
     if (!signal.aborted && (!restored || explicitRetry)) setRecoveryError(recoveryMessage(error));
   }
@@ -226,15 +307,39 @@ export async function reserveLocalExports(jobs: RecoverableLocalJob[], rest: boo
   }
 }
 
+const retiredOutputs = new Set<Blob>();
+function collectRetiredOutputs(entries: ExportEntry[]) {
+  for (const entry of lastPublishedEntries) {
+    if (entry.result?.opfs && !entries.some(current => current.result?.blob === entry.result?.blob))
+      retiredOutputs.add(entry.result.blob);
+  }
+}
+
+function releaseRetiredOutputs(entries: ExportEntry[], candidates: Blob[]) {
+  for (const blob of candidates) {
+    if (entries.some(entry => entry.result?.blob === blob)) continue;
+    if (!retiredOutputs.delete(blob)) continue;
+    // Do not hold the persistence queue while React releases the download URL.
+    void releaseSavedOpfsOutput(blob)
+      .then(collectOrphanedExportOutputs)
+      .catch(reportCollectionFailure);
+  }
+}
+
 localExportQueue.subscribe(() => {
-  if (!persistenceEnabled) return;
   const { entries } = localExportQueue.getSnapshot();
+  collectRetiredOutputs(entries);
+  if (!persistenceEnabled) return;
   if (
     entries.length === lastPublishedEntries.length &&
     entries.every((entry, index) => entry === lastPublishedEntries[index])
   ) return;
   lastPublishedEntries = entries;
-  const save = persistenceTail.then(() => saveExportEntries(entries));
+  const candidates = [...retiredOutputs];
+  const save = persistenceTail.then(async () => {
+    await saveExportEntries(entries);
+    releaseRetiredOutputs(entries, candidates);
+  });
   persistenceTail = save;
   void save.catch(stopPersistence);
 });
@@ -271,12 +376,17 @@ if (typeof window !== "undefined") {
 }
 import {
   acquireStartupRecoveryLease,
+  collectOrphanedExportOutputs,
   countStoredExportEntries,
   loadExportEntries,
   saveExportEntries,
   recoveryMessage,
   renewRecoveryLease,
 } from "./recovery-store";
+
+function reportCollectionFailure(error: unknown) {
+  console.warn("[AxFluxo] temporary output cleanup failed", error);
+}
 
 let retrying: Promise<void> | undefined;
 export function retryRecoveryPersistence() {
@@ -286,7 +396,9 @@ export function retryRecoveryPersistence() {
     await persistenceTail.catch(() => {});
     await renewRecoveryLease();
     const before = localExportQueue.getSnapshot();
+    const candidates = [...retiredOutputs];
     await saveExportEntries(before.entries);
+    releaseRetiredOutputs(before.entries, candidates);
     persistenceTail = Promise.resolve();
     lastPublishedEntries = before.entries;
     persistenceEnabled = true;
@@ -295,9 +407,11 @@ export function retryRecoveryPersistence() {
     const current = localExportQueue.getSnapshot();
     if (before !== current) {
       lastPublishedEntries = current.entries;
+      const candidates = [...retiredOutputs];
       persistenceTail = saveExportEntries(current.entries);
       void persistenceTail.catch(stopPersistence);
       await persistenceTail;
+      releaseRetiredOutputs(current.entries, candidates);
     }
     if (!pausedBeforePersistenceFailure && isUnlocked(sessionStorage) && !document.hidden)
       localExportQueue.resume();
