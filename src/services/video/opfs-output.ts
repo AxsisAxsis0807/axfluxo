@@ -104,14 +104,23 @@ export function releaseSavedOpfsOutput(blob: Blob) {
   }));
 }
 
-export async function readOpfsOutput(reference: OpfsOutputReference) {
+export async function readOpfsOutput(
+  reference: OpfsOutputReference,
+  signal?: AbortSignal,
+) {
   if (!outputName.test(reference.name))
     throw Error("完成動画の保存先が不正です。");
+  signal?.throwIfAborted();
   const folder = await directory();
+  signal?.throwIfAborted();
   if (!folder) throw Error("完成動画の端末内保存領域を開けません。");
   const release = await pin(reference.name);
   try {
+    // The shared lock is held, but the File is not published yet. Abort or a
+    // size/read failure must drop this attempt's lock without deleting the file.
+    signal?.throwIfAborted();
     const file = await (await folder.getFileHandle(reference.name)).getFile();
+    signal?.throwIfAborted();
     if (!file.size || file.size !== reference.size)
       throw Error(
         "完成動画のファイルサイズが一致しません。データは保持しました。",

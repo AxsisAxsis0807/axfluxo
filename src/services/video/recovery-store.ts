@@ -1,4 +1,9 @@
-import { collectOpfsOutputs, readOpfsOutput, type OpfsOutputReference } from "./opfs-output";
+import {
+  collectOpfsOutputs,
+  readOpfsOutput,
+  releaseSavedOpfsOutput,
+  type OpfsOutputReference,
+} from "./opfs-output";
 import type { ExportEntry } from "./export-queue";
 import type { LocalProjectData, Source } from "./local-project";
 
@@ -488,7 +493,8 @@ export async function loadLocalProject(mode: LocalProjectData["mode"]) {
   });
   return data ? hydrate(data) : undefined;
 }
-export async function hydrate(data: StoredProject): Promise<LocalProjectData> {
+export async function hydrate(data: StoredProject, signal?: AbortSignal): Promise<LocalProjectData> {
+  signal?.throwIfAborted();
   if (data.schema !== 1)
     throw Error(
       "保存データのバージョンに対応していません。データは保持しました。",
@@ -499,7 +505,9 @@ export async function hydrate(data: StoredProject): Promise<LocalProjectData> {
   ];
   const restored: File[] = [];
   for (let index = 0; index < keys.length; index++) {
+    signal?.throwIfAborted();
     const asset = await readAsset(keys[index]);
+    signal?.throwIfAborted();
     restored.push(
       new File([asset.blob], asset.name ?? data.sources[index]?.id ?? "cover", {
         type: asset.blob.type,
@@ -633,107 +641,172 @@ export async function collectOrphanedExportOutputs() {
     return rows.some(row => row.result?.opfs?.name === name);
   });
 }
-export async function loadExportEntries(): Promise<ExportEntry[]> {
-  await renewRecoveryLease();
-  const db = await open();
-  const rows = (await request(
-    db.transaction("jobs").objectStore("jobs").getAll(),
-  )) as StoredEntry[];
-  const { buildLocalJobs } = await import("./local-project");
-  const batches = new Map<string, Awaited<ReturnType<typeof buildLocalJobs>>>();
-  const entries: ExportEntry[] = [];
-  for (const row of rows.sort((a, b) => a.order - b.order)) {
-    const { recipe, order: _order, result: savedResult, ...entry } = row;
-    void _order;
-    if (savedResult) {
-      const blob = savedResult.opfs
-        ? await readOpfsOutput(savedResult.opfs)
-        : (await readAsset(`output:${entry.id}`)).blob;
-      if (!blob?.size)
-        throw Error("完成動画を読み込めません。データを保持しました。");
-      entries.push({
-        ...entry,
-        persistedRecipe: recipe,
-        result: { filename: entry.filename, blob, ...(savedResult.opfs ? { opfs: savedResult.opfs } : {}) },
-        state: "completed",
-      });
-      continue;
-    }
-    // A cancelled job is terminal. Preserve its durable recipe as an asset root,
-    // but do not decode inputs or turn an old interrupted flag into a new job.
-    if (entry.state === "cancelled") {
-      entries.push({ ...entry, persistedRecipe: recipe, interrupted: false });
-      continue;
-    }
-    if (entry.cloudRecovery) {
-      try {
-        const { restoreCloudLocalJob } = await import("./cloud-local-job");
-        const input = restoreCloudLocalJob(entry.cloudRecovery);
-        const interrupted = ["queued", "preparing", "rendering"].includes(entry.state) || Boolean(entry.interrupted);
-        const attempts = (entry.recoveryAttempts ?? 0) + (interrupted ? 1 : 0);
-        entries.push({
-          ...entry, input, recoveryAttempts: attempts, interrupted: false,
-          state: interrupted ? attempts > 3 ? "failed" : "queued" : entry.state,
-          progress: interrupted ? 0 : entry.progress,
-          message: interrupted ? "中断した動画を先頭から再作成します" : entry.message,
-          error: attempts > 3 ? "復旧を3回試行しました。ログインと素材を確認して再試行してください。" : entry.error,
-        });
-      } catch {
-        entries.push({ ...entry, state: "failed", error: "クラウド復旧設定を読み込めません。保存データは保持しています。" });
-      }
-    } else if (recipe) {
-      let project: LocalProjectData | undefined;
-      try {
-        // A batch stores the same immutable settings on each output row.
-        // Share its decoded artwork and bounded analysis cache after reload.
-        const key = JSON.stringify(recipe.project);
-        let jobs = batches.get(key);
-        if (!jobs) {
-          project = await hydrate(recipe.project);
-          jobs = await buildLocalJobs(project);
-          batches.set(key, jobs);
-        }
-        if (!jobs[recipe.index]) throw Error("復旧するジョブが不正です。");
-        const interrupted =
-          ["queued", "preparing", "rendering"].includes(entry.state) ||
-          Boolean(entry.interrupted);
-        const attempts = (entry.recoveryAttempts ?? 0) + (interrupted ? 1 : 0);
+export async function loadExportEntries(
+  signal?: AbortSignal,
+): Promise<ExportEntry[]> {
+  // Locks for Files this attempt has published into the returned entries stay
+  // held. On failure or abort, release only those locks — never the durable file.
+  const pinned: Blob[] = [];
+  const releasePinned = async () => {
+    const blobs = pinned.splice(0);
+    await Promise.all(blobs.map((blob) => releaseSavedOpfsOutput(blob)));
+  };
+  try {
+    signal?.throwIfAborted();
+    await renewRecoveryLease();
+    signal?.throwIfAborted();
+    const db = await open();
+    signal?.throwIfAborted();
+    const rows = (await request(
+      db.transaction("jobs").objectStore("jobs").getAll(),
+    )) as StoredEntry[];
+    signal?.throwIfAborted();
+    const { buildLocalJobs } = await import("./local-project");
+    signal?.throwIfAborted();
+    const batches = new Map<
+      string,
+      Awaited<ReturnType<typeof buildLocalJobs>>
+    >();
+    const entries: ExportEntry[] = [];
+    for (const row of rows.sort((a, b) => a.order - b.order)) {
+      signal?.throwIfAborted();
+      const { recipe, order: _order, result: savedResult, ...entry } = row;
+      void _order;
+      if (savedResult) {
+        const blob = savedResult.opfs
+          ? await readOpfsOutput(savedResult.opfs, signal)
+          : (await readAsset(`output:${entry.id}`)).blob;
+        if (savedResult.opfs) pinned.push(blob);
+        signal?.throwIfAborted();
+        if (!blob?.size)
+          throw Error("完成動画を読み込めません。データを保持しました。");
         entries.push({
           ...entry,
-          input: jobs[recipe.index],
-          recovery: jobs[recipe.index].recovery,
-          recoveryAttempts: attempts,
-          interrupted: false,
-          error:
-            attempts > 3
-              ? "復旧を3回試行しました。素材と端末の状態を確認して再試行してください。"
-              : entry.error,
-          state: interrupted
-            ? attempts > 3
-              ? "failed"
-              : "queued"
-            : entry.state,
-          progress: interrupted ? 0 : entry.progress,
-          message: interrupted
-            ? "中断した動画を先頭から再作成します"
-            : entry.message,
+          persistedRecipe: recipe,
+          result: {
+            filename: entry.filename,
+            blob,
+            ...(savedResult.opfs ? { opfs: savedResult.opfs } : {}),
+          },
+          state: "completed",
         });
-      } catch (error) {
-        throw Error(
-          `ジョブの復旧に失敗しました。保存データは保持しています。${recoveryMessage(error)}`,
-        );
-      } finally {
-        if (project) releaseProjectUrls(project);
+        continue;
       }
-    } else {
-      // Older cloud-backed local jobs have no reloadable recipe. Keep the row
-      // visible without leaving a queued job that blocks the rest of the queue.
-      entries.push(
-        ["queued", "preparing", "rendering"].includes(entry.state)
-          ? { ...entry, state: "failed", error: "この端末内ジョブの素材を復旧できません。クラウド素材から再度書き出してください。" }
-          : entry,
-      );
+      // A cancelled job is terminal. Preserve its durable recipe as an asset root,
+      // but do not decode inputs or turn an old interrupted flag into a new job.
+      if (entry.state === "cancelled") {
+        entries.push({ ...entry, persistedRecipe: recipe, interrupted: false });
+        continue;
+      }
+      if (entry.cloudRecovery) {
+        signal?.throwIfAborted();
+        try {
+          const { restoreCloudLocalJob } = await import("./cloud-local-job");
+          signal?.throwIfAborted();
+          const input = restoreCloudLocalJob(entry.cloudRecovery);
+          const interrupted =
+            ["queued", "preparing", "rendering"].includes(entry.state) ||
+            Boolean(entry.interrupted);
+          const attempts =
+            (entry.recoveryAttempts ?? 0) + (interrupted ? 1 : 0);
+          entries.push({
+            ...entry,
+            input,
+            recoveryAttempts: attempts,
+            interrupted: false,
+            state: interrupted
+              ? attempts > 3
+                ? "failed"
+                : "queued"
+              : entry.state,
+            progress: interrupted ? 0 : entry.progress,
+            message: interrupted
+              ? "中断した動画を先頭から再作成します"
+              : entry.message,
+            error:
+              attempts > 3
+                ? "復旧を3回試行しました。ログインと素材を確認して再試行してください。"
+                : entry.error,
+          });
+        } catch (error) {
+          if (signal?.aborted) throw error;
+          entries.push({
+            ...entry,
+            state: "failed",
+            error:
+              "クラウド復旧設定を読み込めません。保存データは保持しています。",
+          });
+        }
+      } else if (recipe) {
+        let project: LocalProjectData | undefined;
+        try {
+          signal?.throwIfAborted();
+          // A batch stores the same immutable settings on each output row.
+          // Share its decoded artwork and bounded analysis cache after reload.
+          const key = JSON.stringify(recipe.project);
+          let jobs = batches.get(key);
+          if (!jobs) {
+            project = await hydrate(recipe.project, signal);
+            signal?.throwIfAborted();
+            jobs = await buildLocalJobs(project, signal);
+            signal?.throwIfAborted();
+            batches.set(key, jobs);
+          }
+          if (!jobs[recipe.index]) throw Error("復旧するジョブが不正です。");
+          const interrupted =
+            ["queued", "preparing", "rendering"].includes(entry.state) ||
+            Boolean(entry.interrupted);
+          const attempts =
+            (entry.recoveryAttempts ?? 0) + (interrupted ? 1 : 0);
+          entries.push({
+            ...entry,
+            input: jobs[recipe.index],
+            recovery: jobs[recipe.index].recovery,
+            recoveryAttempts: attempts,
+            interrupted: false,
+            error:
+              attempts > 3
+                ? "復旧を3回試行しました。素材と端末の状態を確認して再試行してください。"
+                : entry.error,
+            state: interrupted
+              ? attempts > 3
+                ? "failed"
+                : "queued"
+              : entry.state,
+            progress: interrupted ? 0 : entry.progress,
+            message: interrupted
+              ? "中断した動画を先頭から再作成します"
+              : entry.message,
+          });
+        } catch (error) {
+          if (signal?.aborted) throw error;
+          throw Error(
+            `ジョブの復旧に失敗しました。保存データは保持しています。${recoveryMessage(error)}`,
+          );
+        } finally {
+          if (project) releaseProjectUrls(project);
+        }
+      } else {
+        // Older cloud-backed local jobs have no reloadable recipe. Keep the row
+        // visible without leaving a queued job that blocks the rest of the queue.
+        entries.push(
+          ["queued", "preparing", "rendering"].includes(entry.state)
+            ? {
+                ...entry,
+                state: "failed",
+                error:
+                  "この端末内ジョブの素材を復旧できません。クラウド素材から再度書き出してください。",
+              }
+            : entry,
+        );
+      }
     }
+    signal?.throwIfAborted();
+    // Ownership of every pinned File moves to the caller with this return.
+    pinned.length = 0;
+    return entries;
+  } catch (error) {
+    await releasePinned().catch(() => {});
+    throw error;
   }
-  return entries;
 }

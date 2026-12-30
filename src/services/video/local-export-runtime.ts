@@ -170,38 +170,98 @@ export function flushExportRecovery() {
   return persistenceTail;
 }
 
+const RECOVERY_TIMEOUT_MS = 90_000;
+const RECOVERY_TIMEOUT_MESSAGE =
+  "書き出しデータの復旧が応答していません。保存済みデータは削除していません。";
+type RecoveryAttempt = { controller: AbortController };
+let activeRecovery: RecoveryAttempt | undefined;
+
+function releaseUnownedEntries(entries: readonly ExportEntry[]) {
+  return Promise.all(
+    entries.map((entry) =>
+      entry.result?.blob
+        ? releaseSavedOpfsOutput(entry.result.blob)
+        : Promise.resolve(),
+    ),
+  );
+}
+
 function initializeExportRecovery() {
-  return (initialized ??= (async () => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        const error = Error("書き出しデータの復旧が応答していません。保存済みデータは削除していません。");
-        controller.abort(error);
-        reject(error);
-      }, 90_000);
-      void (async () => {
-        await acquireStartupRecoveryLease(signal, () => {});
-        const entries = await loadExportEntries();
-        void collectOrphanedExportOutputs().catch(reportCollectionFailure);
-        signal.throwIfAborted();
-        const wasPaused = localExportQueue.getSnapshot().paused;
-        restoredOutputs = entries.filter(entry => entry.result).length;
-        localExportQueue.restore(entries);
-        // Restoring existing rows is a read of the queue. A pause/resume that
-        // leaves all rows intact does not need an IDB write or asset collection.
-        lastPublishedEntries = [...entries];
-        restored = true;
-        persistenceEnabled = true;
-        setRecoveryError("");
-        if (!wasPaused) localExportQueue.resume();
-      })().then(resolve, reject).finally(() => clearTimeout(timer));
-    });
-  })().catch((error) => {
-    initialized = undefined;
-    setRecoveryError(recoveryMessage(error));
-    throw error;
-  }));
+  if (initialized) return initialized;
+  const attempt: RecoveryAttempt = { controller: new AbortController() };
+  const signal = attempt.controller.signal;
+  activeRecovery = attempt;
+  const superseded = () => activeRecovery !== attempt || signal.aborted;
+  let handedOff = false;
+  let pendingEntries: ExportEntry[] | undefined;
+  const work = (async () => {
+    const timer = setTimeout(() => {
+      if (activeRecovery === attempt)
+        attempt.controller.abort(Error(RECOVERY_TIMEOUT_MESSAGE));
+    }, RECOVERY_TIMEOUT_MS);
+    try {
+      await acquireStartupRecoveryLease(signal, () => {});
+      pendingEntries = await loadExportEntries(signal);
+      // Ownership stays with this attempt until restore. A timed-out or
+      // replaced attempt must not publish into a newer queue.
+      if (!pendingEntries || superseded())
+        throw signal.reason ?? Error(RECOVERY_TIMEOUT_MESSAGE);
+      void collectOrphanedExportOutputs().catch(reportCollectionFailure);
+      if (superseded()) throw signal.reason ?? Error(RECOVERY_TIMEOUT_MESSAGE);
+      const wasPaused = localExportQueue.getSnapshot().paused;
+      if (superseded()) throw signal.reason ?? Error(RECOVERY_TIMEOUT_MESSAGE);
+      const entries = pendingEntries;
+      localExportQueue.restore(entries);
+      handedOff = true;
+      pendingEntries = undefined;
+      restoredOutputs = entries.filter((entry) => entry.result).length;
+      // Restoring existing rows is a read of the queue. A pause/resume that
+      // leaves all rows intact does not need an IDB write or asset collection.
+      lastPublishedEntries = [...entries];
+      restored = true;
+      persistenceEnabled = true;
+      setRecoveryError("");
+      if (!wasPaused) localExportQueue.resume();
+    } finally {
+      clearTimeout(timer);
+      if (!handedOff && pendingEntries) {
+        const abandoned = pendingEntries;
+        pendingEntries = undefined;
+        // Releasing the lock must not replace the failure that caused cleanup.
+        await releaseUnownedEntries(abandoned).catch(() => {});
+      }
+    }
+  })();
+  const promise = new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      // A newer attempt owns the queue and the visible error. Do not overwrite it.
+      if (activeRecovery === attempt) {
+        activeRecovery = undefined;
+        if (initialized === promise) initialized = undefined;
+        setRecoveryError(recoveryMessage(error));
+      }
+      reject(error);
+    };
+    const onAbort = () =>
+      fail(signal.reason ?? Error(RECOVERY_TIMEOUT_MESSAGE));
+    signal.addEventListener("abort", onAbort);
+    void work.then(() => {
+      if (settled) return;
+      if (superseded()) {
+        fail(signal.reason ?? Error(RECOVERY_TIMEOUT_MESSAGE));
+        return;
+      }
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, fail);
+  });
+  initialized = promise;
+  return promise;
 }
 
 export async function discoverExportRecovery(signal: AbortSignal, explicitRetry = false) {

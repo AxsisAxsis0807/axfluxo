@@ -692,3 +692,72 @@ Chromium の0.5、1、1.5、3、10、30秒では Opus の dOps は312、先頭 P
 ### 次工程
 
 - AUD-02 と AUD-03 は未着手。PR #60 は Draft のまま。
+
+## 2026-12-30 — AUD-02 / AUD-03 復元ロックとタイムアウト後の後始末
+
+- 作業開始 HEAD は `8d44b412b4bcd069ae644ef4f628592ecc2f7a27`。Part 1 のコミットと Draft PR #60 の head は一致していた。開始前の未コミット差分はなかった。
+- Draft PR #60 を継続使用。main へのマージ、公開、Draft 解除はしていない。AUD-01 の初期化失敗時の解放は維持した。
+
+### 再現条件
+
+AUD-02: `loadExportEntries` が複数の完成動画を順に読む。`readOpfsOutput` が成功すると、その File の共有 Web Lock をページが保持する。その後に次のいずれかで復元全体が失敗すると、すでに取得した File のロックを解放する処理がなかった。
+
+- 後続ファイルが存在しない
+- 保存済みサイズと一致しない
+- ローカルレシピの素材読み込み、または `hydrate` / `buildLocalJobs` が失敗する
+- IndexedDB の `assets` 読み取りが例外になる
+
+クラウドレシピの不正は行単位で捕捉され、復元全体は失敗しない。この場合は先に読んだ完成動画をキューへ渡すため、ロックは保持する。失敗と混同しない。
+
+AUD-03: `initializeExportRecovery` は 90 秒で `AbortController` を中断するが、`loadExportEntries` に signal が渡っていなかった。タイムアウトで Promise が拒否され `initialized` が消えたあとも、古い読み取りが完了すると `localExportQueue.restore` と `setRecoveryError("")` に到達し得た。中断後に遅れて取得した File のロックも解放されなかった。
+
+### 根本原因
+
+完成 File のロック解放は、キューが所有権を受け取ったあとの退役処理にしかなかった。復元関数が例外で戻る経路は `releaseSavedOpfsOutput` を呼ばない。タイムアウトの signal は起動リースの待機にしか効かず、File 取得とレシピ復元は中断を見なかった。古い処理と再試行を区別する世代もなかった。
+
+### 修正内容
+
+- `loadExportEntries(signal)` は、今回取得し、まだ返していない OPFS File だけを記録する。失敗または中断では `releaseSavedOpfsOutput` で共有ロックだけを外す。ファイル、予約、IndexedDB は削除しない。成功して返す File は記録から外し、呼び出し側の所有にする。
+- `readOpfsOutput` は signal を受ける。ロック取得後、File を公開する前の中断・サイズ不一致・読み取り失敗では、その場のロックだけを外して元の例外を投げる。
+- 素材読み込みとローカルジョブ組み立ての途中でも signal を確認する。中断ならレシピ失敗で包まず、元の中断理由を伝える。
+- 復元の 90 秒は変更していない。signal を復元全体に渡す。所有権は `localExportQueue.restore` が戻ったときだけ移す。それより前にタイムアウトまたは新しい試行へ置き換わった場合はキューへ載せず、保持中の File のロックを外す。
+- タイムアウト後に IndexedDB や OPFS の読み取りが遅れても、完了時点で signal を見てロックを外す。中断できない API はその完了を待ってから後始末する。
+- 古い試行は、自分より新しい試行がいるあいだ、キュー、復元件数、エラー表示を上書きしない。再試行は新しい signal で最初から読む。
+- クラウドレシピだけの失敗、キャンセル済みジョブ、Object URL 利用中のロック、他タブが共有ロックを持つ File の削除回避は従来どおり。
+
+### 変更ファイル
+
+- `src/services/video/recovery-store.ts`
+- `src/services/video/local-export-runtime.ts`
+- `src/services/video/opfs-output.ts`
+- `tests/video/recovery-lock-abort.test.ts`
+- `PROGRESS.md`
+
+### 実行したテストと結果
+
+- `npx tsc --noEmit --incremental false`: 成功。`next typegen` は実行していない。
+- 変更4ファイルの `eslint --max-warnings=0`: 成功。
+- `npx vitest run tests/video/recovery-lock-abort.test.ts tests/video/recovery-store.test.ts tests/video/opfs-output.test.ts tests/video/cloud-local-job.test.ts tests/video/timed-init-cleanup.test.ts tests/local-encode.test.ts tests/video/fnf/session.test.ts`: 7ファイル / 72件成功。
+  - 新規16件: 2件目の欠落、2件目のサイズ不一致、複数 File 取得後のローカルレシピ失敗、IndexedDB 例外、クラウドレシピ失敗では先のロックを保持、File 取得前・取得中・取得直後の中断、90秒タイムアウト後の遅延完了、タイムアウト直後の再試行、古い処理と新しい処理の競合、正常復元後の読み取り、Object URL 利用中のロック保持、他タブ相当の共有ロック中は削除しない、失敗後の再試行成功、キャンセル済みジョブを再開しない。
+  - 既存の復元、OPFS、クラウドレシピ、AUD-01、MediaRecorder、FNF セッションも成功。
+- 製品の 90 秒はテスト用に短縮していない。疑似タイマーで待った。タイムアウト試験は `advanceTimersByTimeAsync` が停止中の読み取り Promise まで待つため、同期的な `advanceTimersByTime` を使った。
+
+### 未検証
+
+- 実ブラウザーの Web Locks / OPFS / IndexedDB。ロック試験はプロセス内の疑似 `navigator.locks` と疑似 OPFS。
+- 壁時計で 90 秒待った試験。疑似タイマーのみ。
+- 別プロセスのタブが本当にロックを握る Playwright。試験は同一プロセスの共有ロックで削除を拒否する。
+- `npm run lint` 全体、`next typegen`、全 Vitest、Playwright、iPhone 実機。
+- 音質、画質、60fps、48kHz、Opus pre-skip、AAC 補正の再測定。今回の差分は復元経路だけ。
+
+### 残存するリスク
+
+- IndexedDB の `getAll` や OPFS の `getFile` は signal では途中で止まらない。中断後に完了した File は、公開前の確認でロックを外す。確認より前にプロセスが落ちた場合は、従来どおりページ終了までロックが残る。
+- クラウドレシピの失敗はバッチを継続する。先に読んだ完成動画のロックはキューへ渡す。これは解放漏れではない。
+- 所有権を渡したあとに `resume` が例外になると、ロックはキュー側に残る。`restore` は同期で、試験では完成行とキャンセル行だけを渡している。
+- Node では abort 済み signal に後から付けたリスナーは発火しない。今回のタイムアウトはリスナー登録後に abort する。
+
+### 次工程
+
+- Part 3 には着手しない。PR #60 は Draft のまま。AUD-01 の初期化解放は変更していない。
+
