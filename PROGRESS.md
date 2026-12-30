@@ -761,3 +761,46 @@ AUD-03: `initializeExportRecovery` は 90 秒で `AbortController` を中断す�
 
 - Part 3 には着手しない。PR #60 は Draft のまま。AUD-01 の初期化解放は変更していない。
 
+## 2026-12-30 — Part 3 統合検証
+
+製品コードは変更していない。AUD-01〜03 の差分確認、この環境で実行できる検査、および同一 SHA の GitHub Actions 結果の照合だけを行った。この自己検証は独立10周監査の代替ではない。Draft PR #60 は Draft のまま。main へのマージ、Draft 解除、HTTPS 公開はしていない。
+
+| 項目 | 記録内容 |
+| --- | --- |
+| 開始HEAD | 監査基準 `b792f480084c0dbbc47d5851b155f03d60f002ea`。Part 3 着手時の branch 先端は `b33b6972f3957770c1cbf451bd2799838504985c` で、origin と一致し、未コミット差分はなかった。 |
+| 最終HEAD | 本節を追加したコミット。親は `b33b6972f3957770c1cbf451bd2799838504985c`。記録コミット自身の SHA は本文に書けないので、監査時は `fix/av-followup-20261213` の先端を正とする。 |
+| AUD-01 | 原因: `createOpfsOutput` 成功後、本体 `try/finally` の前の Output・配列・トラック・リスナー初期化で例外になると、未完成ファイル、writer、Web Lock、Canvas が残る。修正: 作成からエンコードまでを一つの `finally` に入れ、未所有のときだけ writer abort 後に未完成ファイルを削除する。初期化失敗は元の例外のまま。`discard` は同一 Promise を共有し、`NotFoundError` だけ無視する。検証: 新規12件を含む関連単体試験は成功。CI の全 Vitest 571件も成功。音質・画質の再測定はしていない。 |
+| AUD-02 | 原因: 複数の完成動画を順に読む途中で後続が失敗すると、既に取得した File の共有 Web Lock を外す処理がなかった。修正: 未返却の File だけを記録し、失敗時は `releaseSavedOpfsOutput` で lock のみ外す。ファイル、予約、IndexedDB は削除しない。成功して返す File は呼び出し側の所有にする。クラウドレシピだけの失敗は従来どおり継続し、lock は保持する。検証: 新規16件と既存の復元・OPFS 試験は成功。実ブラウザーの Web Locks は未実施。 |
+| AUD-03 | 原因: 90秒の abort が `loadExportEntries` に渡っておらず、タイムアウト後も古い読み取りがキューとエラー表示を更新し、遅れて取得した lock も残った。修正: 既存の90秒を変えず signal を復元全体へ渡す。`localExportQueue.restore` が戻ったときだけ所有権を移す。古い試行は新しい試行がいる間、キューと表示を上書きしない。検証: 疑似タイマーでタイムアウト、再試行、競合を確認。壁時計で90秒は待っていない。 |
+| 変更ファイル | 監査基準からの変更は次の7件だけ。`src/services/video/local-timed-encode.ts`、`src/services/video/opfs-output.ts`、`src/services/video/recovery-store.ts`、`src/services/video/local-export-runtime.ts`、`tests/video/timed-init-cleanup.test.ts`（追加）、`tests/video/recovery-lock-abort.test.ts`（追加）、`PROGRESS.md`。`package.json` と lockfile、ワークフロー、既存テストファイルは無変更。削除行は同じ処理の移動と、失敗時に lock を残していた経路の置換であり、機能の削除ではない。 |
+| テスト | ローカル（Node 22.24.0。リポジトリ指定は 24.19.0）: `tsc --noEmit --incremental false` 成功。変更6ファイルの `eslint --max-warnings=0` 成功。関連 Vitest 9ファイル89件成功（AUD-01 12、AUD-02/03 16、既存の OPFS・復元・クラウドレシピ・出力検証・音声EOF・MediaRecorder 3・FNFセッション 6）。CI（Node 24.19.0、同一 `b33b697`）: 全 Vitest 68ファイル571件成功。監査基準の543件から28件増で、増分は追加した28件と一致。既存試験の削除、skip、許容誤差の拡大はない。 |
+| CI | すべて `b33b6972f3957770c1cbf451bd2799838504985c`。[CI](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52734834123) は型検査、Lint、本番依存の監査、全 Vitest、本番ビルド、server の deletion / notifications ビルドまで成功。Chromium/WebKit の動画試験は176件成功、14件スキップ、6件失敗でジョブ失敗。失敗は強制 MediaRecorder の既知6件だけで、その後の E2E には到達していない。[音声EOF／FNF](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52734833988) は成功。対象 Vitest 6ファイル51件、Opus tail 14件、境界と関連ブラウザー試験は Chromium/WebKit で成功（うち5スキップ、89成功、canvas 4、WebKit繰り返し各10）。FNF入力比較は Chromium 40、WebKit 40、WebKit の durable 3。[Native精度](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52734833994) は6失敗6スキップ。[Pages](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52734833986) は本番 Supabase 設定の検査で停止。deploy はスキップ。[iPhone preview](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52734834071) は後述。 |
+| 既知の問題 | 修正前の監査基準 [CI](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52512999042) でも同じ MediaRecorder 6件が失敗している。今回の失敗内容も、0.5秒、1秒、1.5秒、3秒、10秒、30秒の Chromium 精度不足で、WebKit は API なしでスキップ。試験は削除も緩和もしていない。GitHub Pages は本番用 Supabase の URL と公開鍵がリポジトリ変数に無く、設定検査で止まる。値は推測していない。iPhone 実機のエンコード、保存、復元は未実施。WebCodecs 非対応環境の ALL VERSIONS 互換制限は今回の差分の外で、そのまま残る。全依存を含めた `npm audit` は moderate 8、critical 2（Vite の開発サーバー、Windows 上の cross-spawn）。本番依存だけは moderate 1（semver）で high 以上はなく、監査基準の CI も同じ件数だった。依存関係は更新していない。 |
+| 新規問題 | 製品の新しい失敗は確認していない。iPhone preview の `browser-audit` ジョブだけが、ffmpeg の導入中に15分制限へ達してキャンセルされ、そのジョブのブラウザー試験は未着手。preview ジョブ自体は成功している。同じ SHA の全動画試験と EOF 監査では、MediaRecorder 6件以外の Chromium/WebKit 試験は成功している。したがってこのキャンセルはコード回帰とは確認できない。ローカル全 Vitest、ローカル本番ビルド、ローカル E2E は、Node が 22 であり ffprobe と Chromium/WebKit が無いため再実行していない。合格扱いにはしない。 |
+| データ保全 | 未完成の OPFS 出力だけを、writer の停止後に削除する。完成して所有権を渡したファイルは削除しない。復元失敗時に外すのは共有 Web Lock だけで、完成ファイル、予約、IndexedDB は残す。単体試験で、欠落、サイズ不一致、レシピ失敗、中断、タイムアウト、再試行、完成ファイルの保持を確認した。実機の保存容量とプロセス強制終了は未計測。 |
+| FNF | 回帰として確認した範囲は成功。ローカルの MediaRecorder 経路3件と FNF セッション6件。CI の FNF 入力比較は Chromium 20回相当40件、WebKit 40件、WebKit の durable queue 3件が成功。全動画試験でも FNF の失敗は出ていない。音質、画質、同期の再測定はしていない。 |
+| 実機検証 | 未実施。Linux の WebKit 成功を iPhone 実機の代替にしていない。残作業は、実機でのエンコード、ファイルアプリまたは写真への保存、再生、画面ロック後の復元、1080p60 AVC/AAC の確認。 |
+| 公開判定 | **No-Go。** 実機確認、ChatGPT による独立監査、ユーザーの最終承認が未了。既知の MediaRecorder 6件と Pages の Supabase 設定不足も残る。成果物 ZIP の生成は HTTPS 公開ではない。PR #60 は Draft を維持し、main へはマージしない。 |
+
+### 差分確認
+
+- AUD-01 は `8d44b412b4bcd069ae644ef4f628592ecc2f7a27`、AUD-02 と AUD-03 は `b33b6972f3957770c1cbf451bd2799838504985c` に入っている。両方とも `opfs-output.ts` を触るが、変更箇所は `discard` と `readOpfsOutput` の signal で重なっていない。
+- Part 1 の初期化失敗時の解放は Part 2 の後も残っている。
+- 既存の公開関数の削除はない。`readOpfsOutput` と `loadExportEntries` と `hydrate` の signal は省略可能で、signal なしの既存呼び出しは残している。
+- 通常長尺、縦型ショート、個別横型の解像度、60fps、48kHz、V4、時間精度、音源順序、無音、フェードの期待値は変更していない。これらを実メディアで新しく採寸してはいない。既存のレイアウト試験と Opus/AAC の EOF 試験は、上記 CI で MediaRecorder 6件以外が成功している。
+
+### iPhone Preview
+
+- 対象コミット: `b33b6972f3957770c1cbf451bd2799838504985c`。
+- Workflow Run: https://github.com/AxsisAxsis0807/axflujo/actions/runs/52734834071
+- preview ジョブは成功。typecheck、lint、`scripts/build-iphone-preview.mjs`、artifact アップロードを確認した。
+- Artifact: https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52734834071/artifacts/18234990295 （id `18234990295`、7,323,408 bytes）。有効期限は 2027-01-06T10:55:05Z。未期限切れ。
+- ZIP を取得し、`build-info.json` の `commit` が上記 SHA、`builtAt` が `2026-12-30T10:55:05.307Z` であることを確認した。
+- 同じ workflow の `browser-audit` は試験開始前にキャンセル。前のコミット `8d44b41` の [preview](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52727188216) では browser-audit も成功していたが、それは最新 HEAD の結果ではない。
+- この ZIP は静的成果物であり、公開サイトではない。外部アカウントの作成や公開はしていない。
+
+### この環境で実行できなかったもの
+
+- 全 Vitest のローカル再実行。ffprobe が無く、Node も 24 ではない。CI の 571件成功をローカル失敗で上書きしない。
+- ローカルの本番ビルド、Chromium、WebKit、E2E。ブラウザー本体が無い。CI も既知6件で動画試験が失敗したため E2E 手順には入っていない。監査基準の CI も同じ位置で止まっている。
+- iPhone 実機。Linux WebKit では代替しない。
