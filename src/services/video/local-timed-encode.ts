@@ -152,17 +152,29 @@ export async function encodeTimedLocal(
   const chunks: Blob[] = [];
   let bytes = 0;
   let storage: Awaited<ReturnType<typeof createOpfsOutput>>;
+  let output: Output | undefined;
+  let audioEncoder: Output | undefined;
+  let handedOff = false;
+  let activeInput: Input | undefined;
+  let cancellation: Promise<void> | undefined;
+  let abortAttached = false;
+  const abort = () => {
+    activeInput?.dispose();
+    void storage?.stopWriting();
+    cancellation ??= Promise.all([
+      output?.cancel().catch(() => {}) ?? Promise.resolve(),
+      audioEncoder?.cancel().catch(() => {}) ?? Promise.resolve(),
+    ]).then(() => {});
+  };
+  // OPFS creation, encoder setup, and the encode itself share one cleanup.
+  // A throw before the first sample must still abort the writer, delete only
+  // the unfinished file, release its Web Lock, and drop the canvas.
   try {
     if (opfsLimit !== undefined) storage = await createOpfsOutput(signal, opfsLimit, ramFallback =>
       setEncodeReport({ state: "running", ramFallback }));
-  } catch (error) {
-    canvas.width = canvas.height = 0;
-    throw error;
-  }
   setEncodeReport({ state: "running", outputStorage: storage ? "OPFS" : "RAM",
     ...(opfsLimit === undefined ? { ramFallback: "not-requested" as const } : {}) });
   const bytesWritten = () => storage?.bytes ?? bytes;
-  let handedOff = false;
   const target = storage?.target ?? new StreamTarget(
     new WritableStream({
       write({ position, data }) {
@@ -199,7 +211,7 @@ export async function encodeTimedLocal(
     }),
     { chunked: true, chunkSize: 1024 * 1024 },
   );
-  const output = new Output({
+  output = new Output({
     format: new Mp4OutputFormat({ fastStart: false }),
     target,
   });
@@ -280,7 +292,7 @@ export async function encodeTimedLocal(
         });
     },
   });
-  const audioEncoder = new Output({
+  audioEncoder = new Output({
     format:
       codecs[1] === "aac" ? new AdtsOutputFormat() : new OggOutputFormat(),
     target: new NullTarget(),
@@ -290,16 +302,7 @@ export async function encodeTimedLocal(
   let frame = 0;
   let audioCursor = 0;
   let audioWrittenEnd = 0;
-  let activeInput: Input | undefined;
-  let cancellation: Promise<void> | undefined;
-  const abort = () => {
-    activeInput?.dispose();
-    void storage?.stopWriting();
-    cancellation ??= Promise.all([
-      output.cancel().catch(() => {}),
-      audioEncoder.cancel().catch(() => {}),
-    ]).then(() => {});
-  };
+  abortAttached = true;
   signal.addEventListener("abort", abort, { once: true });
   const writeAudio = async (sample: AudioSample) => {
     let end: number;
@@ -518,14 +521,15 @@ export async function encodeTimedLocal(
     console.error("[AxFluxo] timed export failed", JSON.stringify(details), error);
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(`${reason} [${stage}; piece ${pieceIndex + 1}/${pieces.length}; frame ${frame}; ${fps}fps; ${bytesWritten()} bytes; ${pixelReadback ? "pixels" : "canvas"}]`, { cause: error });
+  }
   } finally {
-    signal.removeEventListener("abort", abort);
+    if (abortAttached) signal.removeEventListener("abort", abort);
     if (storage) setEncodeReport({
       state: "running", outputStorage: "OPFS",
       peakPendingWriteBytes: storage.peakPendingBytes,
     });
     if (!handedOff) {
-      if (output.state !== "finalized") {
+      if (output && output.state !== "finalized") {
         abort();
         await cancellation;
       }

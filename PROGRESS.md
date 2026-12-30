@@ -631,3 +631,64 @@ Chromium の0.5、1、1.5、3、10、30秒では Opus の dOps は312、先頭 P
 
 - `2e730ba6b391d6c7618a0d5b9956693201cbf9bd` の [全CI](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52428569959) のブラウザー工程は176件合格、Native recorder の既知6件失敗、14件スキップ。[音声EOF／FNF](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52428569991) は全工程成功。[Native 専用監査](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52428569936) は失敗。[Pages](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52428569962) は本番 Supabase 設定の検査で停止。
 - [iPhone preview](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52428569955) の [ZIP](https://github.com/AxsisAxsis0807/axfluxo/actions/runs/52428569955/artifacts/18105404774) は生成された。ブラウザー工程は35件合格、Chromium の OPFS 複数タブ試験1件失敗。試験では最後のタブを閉じた直後に回収を一度だけ実行していた。ブラウザーが閉じたタブの Web Lock を解放するまで回収を再試行する形に変更し、参照中の保持と参照終了後の完全な回収の両方を引き続き検査する。製品のロック・回収処理と試験全体の時間制限は従来どおり。
+
+## 2026-12-30 — AUD-01 OPFS初期化失敗時の資源解放
+
+- 作業開始 HEAD は `b792f480084c0dbbc47d5851b155f03d60f002ea`。監査基準 HEAD と `fix/av-followup-20261213` の先端は一致しており、開始前の追加差分はなかった。
+- Draft PR #60 を継続使用。main へのマージ、公開、Draft 解除はしていない。AUD-02 と AUD-03 には着手していない。
+
+### 再現条件
+
+`encodeTimedLocal` が `createOpfsOutput` に成功したあと、次のいずれかが本体の `try/finally` に入る前に例外になると、一時 MP4、書き込みストリーム、Web Lock、Canvas、abort リスナーが残る。
+
+- `Output` の生成
+- フレーム検査用 `Uint8Array` の確保
+- `VideoSampleSource` / `EncodedAudioPacketSource` / `AudioSampleSource` の生成
+- 映像・音声トラックの追加
+- abort リスナーの登録
+
+`createOpfsOutput` の内部で失敗した場合は、既存の catch が未完成ファイルと lock を解放する。問題になるのは、作成が成功して呼び出し元へ戻った後の初期化である。
+
+### 根本原因
+
+未完成ファイルの `discard`、Output の `cancel`、リスナー解除、Canvas 解放はエンコード本体の `finally` にだけあった。OPFS 作成からその `try` までの初期化はその外だった。
+
+### 修正内容
+
+- OPFS 作成後の初期化とエンコード本体を一つの `try/finally` に入れた。初期化中の例外はラップせず、元の例外をそのまま伝える。エンコード開始後の失敗メッセージと `cause` は従来どおり。
+- 所有権を渡す前（`handedOff` でない）だけ後始末する。未確定の Output は `cancel` し、`discard` は writer の abort が終わってから未完成ファイルだけを削除して Web Lock を解放する。完成して所有権を渡したファイルは削除しない。
+- リスナーは登録できた場合だけ外す。Canvas のバッキングストアは `finally` で解放する。未初期化の Output には触らない。
+- `discard` は同じ Promise を共有し、二度目の削除で出る `NotFoundError` は無視する。進行中の abort が終わる前には削除しない。
+
+### 変更ファイル
+
+- `src/services/video/local-timed-encode.ts`
+- `src/services/video/opfs-output.ts`
+- `tests/video/timed-init-cleanup.test.ts`
+- `PROGRESS.md`
+
+### 実行したテストと結果
+
+- `npx tsc --noEmit --incremental false`: 成功。`next typegen` は実行していない。
+- 変更3ファイルの `eslint --max-warnings=0`: 成功。
+- `npx vitest run tests/video/timed-init-cleanup.test.ts tests/video/opfs-output.test.ts tests/local-encode.test.ts tests/video/fnf/session.test.ts`: 4ファイル / 34件成功。
+  - 新規12件: OPFS作成直後、映像エンコーダー、音声エンコーダー、映像・音声トラック追加、初期化中キャンセル、abort 完了前は削除しない、close 完了前は削除しない、失敗後の再試行、完成ファイルと lock の保持、RAM 経路の失敗と完成、`discard` の二重呼び出し。
+  - 既存 OPFS 13件、MediaRecorder 経路（FNF が使う従来録画）3件、FNF セッション6件も成功。
+- `npm test`: 511件成功、44件失敗。失敗は `server/tests` の render / cloud / FNF showcase / projects。この環境には `ffmpeg` はあるが `ffprobe` がなく、`spawn ffprobe ENOENT`、`STORAGE_UNAVAILABLE`、`INPUT_UNSUPPORTED` になっている。差分は上記4ファイルだけで、サーバー試験の失敗は今回の変更では再現させていない。合格扱いにしない。
+
+### 未検証
+
+- 実ブラウザーの WebCodecs でエンコーダー初期化を失敗させる試験。完成保持の試験は疑似エンコーダーが実 `StreamTarget` に4バイト書き、`validateLocalOutput` はモック。
+- Playwright の Chromium / WebKit、iPhone 実機。
+- `npm run lint` のリポジトリ全体と `next typegen`。変更ファイル以外は触っていない。
+- ffprobe がないため、サーバー側の実メディア試験44件。
+
+### 残存するリスク
+
+- Node では既に abort 済みの `AbortSignal` に後から付けたリスナーは発火しない。ブラウザーは実装によって同期または非同期に発火する。どちらの場合も `finally` が未完成資源を解放するが、実機の発火タイミングは未計測。
+- `Output.cancel` と native abort の並走順は従来どおり。close 中に削除しないことは単体試験で確認した。
+- 音質、画質、60fps、48kHz、Opus pre-skip、AAC 補正、OPFS 16MiB、RAM 256MiB、予約数の上限は変更していない。今回それらを実メディアで再測定してはいない。
+
+### 次工程
+
+- AUD-02 と AUD-03 は未着手。PR #60 は Draft のまま。

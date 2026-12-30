@@ -199,6 +199,7 @@ export async function createOpfsOutput(
     let pendingBytes = 0;
     let peakPendingBytes = 0;
     let closed = false;
+    let discarded: Promise<void> | undefined;
     const stop = new AbortController();
     const check = () => {
       signal.throwIfAborted();
@@ -283,12 +284,23 @@ export async function createOpfsOutput(
         return { blob, opfs: { name: id, size: bytes } };
       },
       async discard() {
-        try {
-          await stopWriting();
-          await parent.removeEntry(id);
-        } finally {
-          await unpin();
-        }
+        // One settlement for every caller. Abort in-flight writes first, and
+        // ignore a file that is already gone, so cleanup can run twice.
+        return discarded ??= (async () => {
+          try {
+            await stopWriting();
+            try {
+              await parent.removeEntry(id);
+            } catch (error) {
+              if (!(
+                error instanceof DOMException && error.name === "NotFoundError"
+              ))
+                throw error;
+            }
+          } finally {
+            await unpin();
+          }
+        })();
       },
     };
   } catch (error) {
